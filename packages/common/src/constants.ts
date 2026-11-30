@@ -69,3 +69,19 @@ export function siteOfUrl(url: string): CacheableSite | undefined {
 /** 受支持的浏览器最高主版本号（超出则无法自动加载脚本管理器拓展）。
  *  web 端环境检测（utils/environment.ts）与 worker 启动校验（worker/index.ts）共用此阈值 */
 export const SUPPORTED_BROWSER_MAX_MAJOR = 137;
+
+/**
+ * 判断浏览器主版本是否受支持。
+ *
+ * linux-arm64 豁免 137 上限：Google 不发布该平台 Chrome for Testing，
+ * 内置浏览器改用 Debian 开源 Chromium（主版本高于 137，但仍保留 --load-extension）。
+ * 渲染进程处于 Electron sandbox（无全局 process），需显式传入 platform 与 arch。
+ */
+export function isBrowserMajorSupported(major: number, host?: { platform?: string; arch?: string }): boolean {
+	const platform = host ? host.platform : typeof process !== 'undefined' ? process.platform : undefined;
+	const arch = host ? host.arch : typeof process !== 'undefined' ? process.arch : undefined;
+	if (platform === 'linux' && arch === 'arm64') {
+		return true;
+	}
+	return major <= SUPPORTED_BROWSER_MAX_MAJOR;
+}
