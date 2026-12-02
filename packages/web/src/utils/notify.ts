@@ -78,7 +78,8 @@ const HTML_TAG_WHITELIST = new Set([
 	's',
 	'del',
 	'mark',
-	'font'
+	'font',
+	'video'
 ]);
 
 /**
@@ -87,6 +88,7 @@ const HTML_TAG_WHITELIST = new Set([
 const HTML_ATTR_WHITELIST: Record<string, Set<string>> = {
 	a: new Set(['href', 'title', 'target']),
 	img: new Set(['src', 'alt', 'title', 'width', 'height']),
+	video: new Set(['src', 'controls', 'width', 'height']),
 	'*': new Set(['class', 'style', 'title'])
 };
 
@@ -116,7 +118,7 @@ function isSafeUrl(url: string, allowData: boolean): boolean {
  * 基于 DOMParser 的轻量 HTML 白名单消毒器：
  * 仅保留白名单内的标签与属性，其余标签解包为纯文本，防止错误信息中的 HTML（如 <input>）被渲染为真实元素。
  */
-function sanitizeHtml(html: string): string {
+export function sanitizeHtml(html: string): string {
 	const doc = new DOMParser().parseFromString(html, 'text/html');
 
 	const sanitizeNode = (node: Node): string => {

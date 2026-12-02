@@ -3,7 +3,7 @@ import { store } from '../store';
 import dayjs from 'dayjs';
 import { Message, Modal } from '@arco-design/web-vue';
 import { bridge } from './bridge';
-import { notify } from './notify';
+import { notify, sanitizeHtml } from './notify';
 import MarkdownText from '../components/MarkdownText.vue';
 import { OCSApi, OCS_API, OCS_UPDATER, DEFAULT_SERVER_PORT, Infos } from '@ocs-desktop/common/web';
 import { onRendererEvent } from './ipc';
@@ -116,29 +116,35 @@ export async function fetchRemoteNotify(readAll: boolean) {
 					h(
 						'div',
 						{
+							class: 'ocs-notify-rich',
 							style: {
 								maxHeight: '320px',
 								overflow: 'auto'
 							}
 						},
-						remoteNotify.map((item) =>
-							h('div', [
-								h(
-									'div',
-									{
-										style: {
-											marginBottom: '6px',
-											fontWeight: 'bold'
-										}
-									},
-									item?.id || '无标题'
-								),
-								h(
-									'ul',
-									item.content.map((text: string) => h('li', text))
-								)
-							])
-						)
+						[
+							// 注入局部样式：限制公告内媒体（img/video 等）不超出弹窗宽度
+							h('style', '.ocs-notify-rich img, .ocs-notify-rich video { max-width: 100%; height: auto; }'),
+							...remoteNotify.map((item) =>
+								h('div', [
+									h(
+										'div',
+										{
+											style: {
+												marginBottom: '6px',
+												fontWeight: 'bold'
+											}
+										},
+										item?.id || '无标题'
+									),
+									h(
+										'ul',
+										// 富文本渲染：复用 notify 通道的 HTML 白名单消毒器，img/video 等白名单标签可显示，危险标签/属性被剥离
+										item.content.map((text: string) => h('li', { innerHTML: sanitizeHtml(text) }))
+									)
+								])
+							)
+						]
 					),
 				onOk() {
 					if (!readAll) {
