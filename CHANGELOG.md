@@ -1,5 +1,31 @@
 # Changelog
 
+## [3.12.0](https://github.com/ocsjs/ocs-desktop/compare/v3.11.1...v3.12.0) (2026-12-02)
+
+
+### ✨ 新功能
+
+* 公告弹窗支持富文本渲染（复用 notify 白名单消毒器，img/video 限宽防溢出） ([be0c1a4](https://github.com/ocsjs/ocs-desktop/commit/be0c1a4c0ea6a165f0df4543eb266182fee60aba))
+* 内置浏览器文件完整性校验与启动修复引导 ([df8535c](https://github.com/ocsjs/ocs-desktop/commit/df8535cc2f15207777076988e26f3aff2c475f76))
+
+
+### 🐛 问题修复
+
+* 分块下载调优——并发 6→3、分块 4MB→8MB、目标分块数 ~9，空闲超时 60s→30s ([46d4c78](https://github.com/ocsjs/ocs-desktop/commit/46d4c788e58a933e40800f02eceac2cf4d22f3c2))
+
+
+### ⚡ 优化改进
+
+* upgrader-stub 重制为 NetUtils 下载 + 静态进度页 + 官网兜底链接 ([88aa183](https://github.com/ocsjs/ocs-desktop/commit/88aa18360953ac5c8f068de3297e11c04c5f52fe))
+* 初始化/升级引导小窗静态化，抽离通用无边框小窗工厂 ([2c5b878](https://github.com/ocsjs/ocs-desktop/commit/2c5b878ae2c7d806344ddb7625dd0aaf8ac98bd9))
+
+
+### 💄 样式更新
+
+* prettier 格式化小窗工厂与静态页样式 ([5acd135](https://github.com/ocsjs/ocs-desktop/commit/5acd135fafc4b904c2d731731d983c92becd029a))
+* 优化简洁模式浏览器卡片边框与布局 ([a30a6c4](https://github.com/ocsjs/ocs-desktop/commit/a30a6c4af0db81cb33934bf08ea65e7b0a0696e2))
+* 修复 eslint 未使用变量告警（init.status 冗余导入 / global.d.ts 全局扩展豁免） ([34583c7](https://github.com/ocsjs/ocs-desktop/commit/34583c7f5de5349f1155f5c9be6c33390721bab7))
+
 ## [3.11.1](https://github.com/ocsjs/ocs-desktop/compare/v3.11.0...v3.11.1) (2026-11-27)
 
 
