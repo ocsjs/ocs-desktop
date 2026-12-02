@@ -13,7 +13,7 @@ packages/app/LICENSES/extensions/*-LICENSE.txt
 bin/
 package-lock.json
 
-.codebuddy/plans
+.codebuddy/
 .claude/plans
 
 # OCS 数据导出文件（含账号密码等敏感数据的本地测试样本，永不入库）
