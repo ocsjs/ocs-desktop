@@ -97,7 +97,7 @@ describe('统一下载器', () => {
 		expect(rangeStarts.length).toBeGreaterThan(3);
 	});
 
-	it('连接中断时块内续传重试，最终完整下载', async () => {
+	it('连接中断时块内续传重试，最终完整下载', { timeout: 20000 }, async () => {
 		serverBehavior.maxBytesPerConn = 512 * 1024; // 每连接最多传 512KB 后断开
 		const dest = path.join(workDir, 'out.bin');
 		await NetUtils.download(baseUrl + '/file', dest, { chunkSize: 1024 * 1024, retries: 30 });

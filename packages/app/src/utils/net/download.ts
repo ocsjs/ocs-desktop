@@ -26,14 +26,16 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
 	}
 }
 
-/** 默认分块并发数 */
-const DEFAULT_CONCURRENCY = 6;
+/** 默认分块并发数（保守值：高并发短连接易触发 CDN 连接数限制/拦截，导致尾部分块停滞） */
+const DEFAULT_CONCURRENCY = 3;
 /** 最小分块大小：小于该尺寸的文件不拆分（并发收益抵不过连接开销） */
-const MIN_CHUNK_SIZE = 4 * 1024 * 1024;
+const MIN_CHUNK_SIZE = 8 * 1024 * 1024;
+/** 目标分块数量系数：总分块数约 并发数 × 该值（控制总请求数，降低 CDN 拦截概率） */
+const CHUNK_TARGET_MULTIPLIER = 3;
 /** 单块失败重试次数（重试时从块内已写字节处续传） */
 const CHUNK_RETRIES = 3;
-/** 空闲超时：无任何数据传输超过该时长判定连接失效 */
-const IDLE_TIMEOUT = 60 * 1000;
+/** 空闲超时：无任何数据传输超过该时长判定连接失效（尾部滞留分块是主要卡顿源，30s 内掐断重试） */
+const IDLE_TIMEOUT = 30 * 1000;
 /** 进度回调节流间隔 */
 const PROGRESS_THROTTLE = 300;
 
@@ -49,9 +51,9 @@ interface DownloadMeta {
 }
 
 export interface DownloadOptions {
-	/** 分块并发数（默认 6） */
+	/** 分块并发数（默认 3，保守值以降低 CDN 连接数限制/拦截风险） */
 	concurrency?: number;
-	/** 单块大小（默认 max(4MB, size/并发*4)，限制总块数） */
+	/** 单块大小（默认 max(8MB, size/(并发×3))，目标总分块数 ~9，控制总请求数） */
 	chunkSize?: number;
 	/** 单块重试次数（默认 3） */
 	retries?: number;
@@ -105,14 +107,16 @@ export async function download(fileURL: string, outputURL: string, options: Down
 
 	try {
 		const probe = await probeRangeSupport(fileURL);
-		// 不支持 Range 或文件太小：单流下载
-		if (!probe.supported || probe.size < MIN_CHUNK_SIZE * 2) {
+		// 生效分块大小：默认最多 ~9 块（106MB 安装包 ≈ 12MB/块），显式指定时尊重调用方
+		const chunkSize =
+			options.chunkSize || Math.max(MIN_CHUNK_SIZE, Math.ceil(probe.size / (concurrency * CHUNK_TARGET_MULTIPLIER)));
+		// 不支持 Range 或文件太小（不足两块）：单流下载
+		if (!probe.supported || probe.size < chunkSize * 2) {
 			await simpleDownload(fileURL, outputURL, probe.size, onProgress, signal, activeStreams);
 			fs.rmSync(metaPathOf(outputURL), { force: true });
 			return outputURL;
 		}
 
-		const chunkSize = options.chunkSize || Math.max(MIN_CHUNK_SIZE, Math.ceil(probe.size / (concurrency * 4)));
 		const chunkCount = Math.ceil(probe.size / chunkSize);
 		const metaPath = metaPathOf(outputURL);
 
