@@ -25,7 +25,7 @@ import { updateApp, updater } from '../tasks/updater';
 import { AutomationScripts } from '../scripts';
 import { SystemScripts } from '../scripts/system';
 import { getBrowserMajorVersion, getExtensionPaths } from '../utils/browser';
-import { installBuiltinChrome } from '../tasks/init.chrome';
+import { installBuiltinChrome, checkBuiltinChromeIntegrity, repairBuiltinChrome } from '../tasks/init.chrome';
 import type { AppStore, RawAutomationScript } from '@ocs-desktop/common';
 import {
 	encryptRenderString,
@@ -117,6 +117,17 @@ export const methods = {
 	 */
 	installBuiltinChrome: (): Promise<string> =>
 		installBuiltinChrome((progress) => {
+			sendToRenderer(getCurrentWebContents(), 'builtin-chrome-install-progress', progress);
+		}),
+	/** 内置浏览器完整性检查（有基准清单时快检+可疑全量哈希，否则降级为关键文件存在性检查） */
+	checkBuiltinChromeIntegrity: () => checkBuiltinChromeIntegrity(),
+	/**
+	 * 修复内置浏览器：删除损坏文件并重新多源下载安装。
+	 * 进度通过 'builtin-chrome-install-progress' 事件推送。
+	 * @returns 修复完成后的浏览器可执行文件路径
+	 */
+	repairBuiltinChrome: (): Promise<string> =>
+		repairBuiltinChrome((progress) => {
 			sendToRenderer(getCurrentWebContents(), 'builtin-chrome-install-progress', progress);
 		}),
 	exportExcel: (...args: Parameters<typeof exportExcel>) => exportExcel(...args),

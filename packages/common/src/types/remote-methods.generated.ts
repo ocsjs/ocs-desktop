@@ -39,6 +39,14 @@ export declare const methods: {
      * @returns 安装完成后的浏览器可执行文件路径
      */
     installBuiltinChrome: () => Promise<string>;
+    /** 内置浏览器完整性检查（有基准清单时快检+可疑全量哈希，否则降级为关键文件存在性检查） */
+    checkBuiltinChromeIntegrity: () => Promise<import("@ocs-desktop/common").ChromeIntegrityResult>;
+    /**
+     * 修复内置浏览器：删除损坏文件并重新多源下载安装。
+     * 进度通过 'builtin-chrome-install-progress' 事件推送。
+     * @returns 修复完成后的浏览器可执行文件路径
+     */
+    repairBuiltinChrome: () => Promise<string>;
     exportExcel: (excel: {
         sheetName: string;
         list: any[];

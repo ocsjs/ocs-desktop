@@ -16,7 +16,14 @@ import {
 } from './init.status';
 import { isDownloadAborted } from '../utils/net/download';
 import { downloadBuiltinChromeZip } from './chrome.downloader';
-import type { BuiltinChromeInstallProgress } from '@ocs-desktop/common';
+import {
+	writeChromeIntegrityManifest,
+	readChromeIntegrityManifest,
+	quickVerifyChromeIntegrity,
+	fullVerifyChromeIntegrity,
+	missingChromeKeyFiles
+} from './chrome.integrity';
+import type { BuiltinChromeInstallProgress, ChromeIntegrityResult } from '@ocs-desktop/common';
 
 const logger = Logger('chrome-init');
 
@@ -71,6 +78,15 @@ async function extractAndConfigureBuiltinChrome(
 	ensureChromeExecutablePermission(chromeFinalPath);
 	migrateLegacyBuiltinBrowserPath(chromeFinalPath);
 
+	// 生成完整性基准清单（逐文件 SHA256）：此后杀软删改浏览器文件均可被启动前校验检出。
+	// 清单写失败不阻断安装（降级为关键文件存在性检查）
+	try {
+		onProgress?.({ phase: 'configure', message: '正在生成浏览器文件校验清单...' });
+		await writeChromeIntegrityManifest(path.join(chromeRuntimePath, 'chrome'));
+	} catch (e) {
+		logger.warn('生成浏览器完整性基准清单失败（将降级为关键文件检查）：' + String(e));
+	}
+
 	return chromeFinalPath;
 }
 
@@ -113,6 +129,90 @@ export async function installBuiltinChrome(onProgress?: (p: BuiltinChromeInstall
 	}
 
 	return extractAndConfigureBuiltinChrome(chromeZipPath, onProgress);
+}
+
+/**
+ * 内置浏览器文件完整性检查（启动浏览器前调用）。
+ * 检测杀毒软件误删/隔离导致的浏览器损坏（chrome.exe 仍在但资源文件缺失/被篡改）。
+ *
+ * 校验策略（与内置拓展一致）：有基准清单时 快检（文件数+总字节）→ 可疑全量哈希；
+ * 旧版本安装无基准清单时降级为关键资源文件存在性检查。
+ */
+export async function checkBuiltinChromeIntegrity(): Promise<ChromeIntegrityResult> {
+	try {
+		const chromeDir = path.join(app.getPath('userData'), 'bin', 'chrome', 'chrome');
+		const executablePath = getBuiltinChromeRuntimePath();
+		if (!fs.existsSync(executablePath)) {
+			return { status: 'missing', hasManifest: false };
+		}
+
+		const manifest = readChromeIntegrityManifest(chromeDir);
+		if (manifest) {
+			if (quickVerifyChromeIntegrity(chromeDir, manifest)) {
+				return { status: 'ok', hasManifest: true };
+			}
+			// 快检可疑：全量哈希确认并给出损坏详情
+			const detail = await fullVerifyChromeIntegrity(chromeDir, manifest);
+			return detail ? { status: 'corrupted', hasManifest: true, detail } : { status: 'ok', hasManifest: true };
+		}
+
+		// 旧版本安装（无基准清单）：关键资源文件存在性降级检查
+		const missing = missingChromeKeyFiles(chromeDir, executablePath);
+		return missing.length
+			? { status: 'corrupted', hasManifest: false, detail: `关键文件缺失：${missing.join('、')}` }
+			: { status: 'ok', hasManifest: false };
+	} catch (e) {
+		// 校验自身异常不阻断启动（按完整处理，启动失败另有错误提示链路）
+		logger.error('内置浏览器完整性检查异常：', e);
+		return { status: 'ok', hasManifest: false };
+	}
+}
+
+/** 并发去重：多次触发修复共享同一 in-flight Promise */
+let repairInflight: Promise<string> | null = null;
+
+/**
+ * 修复损坏的内置浏览器：删除被破坏的文件（含半截压缩包/临时目录），
+ * 重新走「本地压缩包优先 / 多源下载 + SHA256 校验 → 解压 → 生成基准清单」完整安装链路。
+ *
+ * @returns 修复完成后的浏览器可执行文件路径
+ */
+export function repairBuiltinChrome(onProgress?: (p: BuiltinChromeInstallProgress) => void): Promise<string> {
+	if (repairInflight) return repairInflight;
+	repairInflight = (async () => {
+		const chromeRuntimePath = path.join(app.getPath('userData'), 'bin', 'chrome');
+		const chromeDir = path.join(chromeRuntimePath, 'chrome');
+
+		onProgress?.({ phase: 'configure', message: '正在删除损坏的内置浏览器文件...' });
+		// 运行中的浏览器/杀软扫描可能占用文件句柄（Windows EPERM/EBUSY），渐进退避重试
+		let lastErr: unknown;
+		for (const wait of [0, 1000, 2000, 3000]) {
+			if (wait) await sleep(wait);
+			try {
+				fs.rmSync(chromeDir, { recursive: true, force: true });
+				lastErr = undefined;
+				break;
+			} catch (e) {
+				lastErr = e;
+			}
+		}
+		if (lastErr) {
+			throw new Error(
+				'删除损坏的浏览器目录失败，可能被正在运行的浏览器或杀毒软件占用。请关闭所有浏览器窗口后重试。\n' +
+					String(lastErr)
+			);
+		}
+
+		// 清理可能已被破坏/下载中断的压缩包与解压暂存，确保重新走完整下载/解压链路
+		fs.rmSync(path.join(chromeRuntimePath, 'chrome.zip'), { force: true });
+		fs.rmSync(path.join(chromeRuntimePath, 'chrome.zip.downloading'), { force: true });
+		fs.rmSync(path.join(chromeRuntimePath, 'chrome_temp'), { recursive: true, force: true });
+
+		return await installBuiltinChrome(onProgress);
+	})().finally(() => {
+		repairInflight = null;
+	});
+	return repairInflight;
 }
 
 export async function initChrome(_win: BrowserWindow): Promise<boolean> {

@@ -284,6 +284,19 @@ export interface BuiltinChromeInstallProgress {
 }
 
 /**
+ * 内置浏览器文件完整性检查结果（checkBuiltinChromeIntegrity 返回值）。
+ * 实现见 @ocs-desktop/app src/tasks/chrome.integrity.ts。
+ */
+export interface ChromeIntegrityResult {
+	/** ok：完整；corrupted：文件被杀软等删改；missing：浏览器未安装/可执行文件不存在 */
+	status: 'ok' | 'corrupted' | 'missing';
+	/** 是否存在逐文件哈希基准清单（旧版本安装无清单，仅做关键文件降级检查） */
+	hasManifest: boolean;
+	/** status=corrupted 时的损坏详情（缺失/被篡改文件示例） */
+	detail?: string;
+}
+
+/**
  * 主进程 → 渲染进程 事件推送契约：频道名 → 参数元组。
  * 消灭散落的字符串字面量频道，重构时获得编译期保障。
  *

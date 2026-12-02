@@ -6,6 +6,7 @@ import { addScriptFromUrl } from './user-scripts';
 import { useEnvironmentDetect } from '../composables/useEnvironmentDetect';
 import { Status } from './statusBar';
 import { onRendererEvent } from './ipc';
+import { ensureBuiltinChromeHealthy } from './browser-repair';
 /**
  * 环境被动检测与自动补全（启动浏览器时由 Browser.launch 调用）。
  *
@@ -44,6 +45,12 @@ async function doEnsure(): Promise<void> {
 		}
 	} catch (e) {
 		console.error('内置拓展完整性校验失败：', e);
+	}
+
+	// 内置浏览器文件完整性检查：被杀毒软件删改（chrome.exe 仍在但资源文件损坏）时
+	// 弹窗引导「删除 + 重新下载安装」修复；修复成功则继续启动，用户取消则中断本次启动
+	if (!(await ensureBuiltinChromeHealthy())) {
+		throw new Error('内置浏览器文件已损坏，已取消本次启动。可重新点击启动并选择「立即修复」。');
 	}
 
 	// 远程资源信息仅「官方脚本补全」与「远程拓展清单」需要；离线/弱网时降级为纯本地检测：
