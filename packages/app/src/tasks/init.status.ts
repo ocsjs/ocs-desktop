@@ -10,7 +10,7 @@
 
 import { app, ipcMain } from 'electron';
 import type { BrowserWindow } from 'electron';
-import type { InitLogEntry, InitStatus, InitStatusState } from '@ocs-desktop/common';
+import type { InitStatus, InitStatusState } from '@ocs-desktop/common';
 
 // 页面状态契约类型已上移至 @ocs-desktop/common（types.ts），此处仅做兼容 re-export
 export type { InitStatus, InitLogState, InitLogEntry, InitStatusState } from '@ocs-desktop/common';
