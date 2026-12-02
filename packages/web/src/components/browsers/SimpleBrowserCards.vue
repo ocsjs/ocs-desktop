@@ -18,7 +18,7 @@
 						<a-option :value="3">3 列</a-option>
 						<a-option :value="4">4 列</a-option>
 					</a-select>
-					<!-- 样式选择框：卡片 / 紧凑（去卡片样式 2px 间隔） / 平铺（全部浏览器去边距平铺铺满） -->
+					<!-- 样式选择框：卡片 / 紧凑（无间距） / 平铺（无间距，两侧保留 4px 边距） -->
 					<a-select
 						v-model="store.render.setting.simpleCardStyle"
 						size="mini"
@@ -29,7 +29,7 @@
 						<a-option value="compact">紧凑</a-option>
 						<a-option value="tile">
 							<a-tooltip
-								content="全部浏览器移除边距平铺铺满整个区域，可配合「仅显示运行中」开关只查看正在运行的浏览器"
+								content="全部浏览器无间距平铺，两侧保留 4px 边距，可配合「仅显示运行中」开关只查看正在运行的浏览器"
 								position="bottom"
 							>
 								平铺
@@ -312,10 +312,10 @@ function switchToProfessional() {
 	store.render.setting.mode = 'professional';
 }
 
-/** 卡片样式：平铺模式（全部浏览器去边距平铺铺满，可开关仅显示运行中） */
+/** 卡片样式：平铺模式（无间距平铺，两侧保留 4px 边距，可开关仅显示运行中） */
 const isTile = computed(() => store.render.setting.simpleCardStyle === 'tile');
 
-/** 卡片样式：紧凑模式（移除卡片样式，2px 间隔） */
+/** 卡片样式：紧凑模式（移除圆角和悬浮效果，卡片无间距） */
 const isCompact = computed(() => store.render.setting.simpleCardStyle === 'compact');
 
 /** 网格中实际展示的浏览器：开启「仅显示运行中」时为运行中的子集（任何模式生效），否则为全部 */
@@ -444,16 +444,16 @@ onActivated(() => {
 	margin: 0 auto;
 }
 
-/* 平铺模式：移除外侧 margin/container 约束，卡片平铺铺满整个区域 */
+/* 平铺模式：移除外侧 container 约束，卡片平铺铺满整个区域 */
 .tile-container {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
 }
 
-/* 平铺模式顶部操作栏：平铺铺满，与下方浏览器区域左右对齐 */
+/* 平铺模式顶部操作栏：与下方浏览器区域保持相同的左右边距 */
 .tile-toolbar {
-	padding: 0 2px;
+	padding: 0 4px;
 }
 
 .tile-area {
@@ -464,52 +464,60 @@ onActivated(() => {
 .cards-grid.tile {
 	/* 与布局选项联动的列数，平铺铺满，不受最大宽度约束 */
 	grid-template-columns: repeat(var(--simple-card-columns, 2), minmax(0, 1fr));
-	gap: 2px;
+	gap: 0;
 	max-width: none;
 	min-width: 0;
-	margin: 0;
+	margin: 0 4px;
 	padding: 0;
+	border-top: 1px solid var(--theme-border-color-strong);
+	border-left: 1px solid var(--theme-border-color-strong);
 
 	.browser-card {
-		border: none;
+		/* 仅绘制右侧和下侧边框，与相邻卡片共用 1px 分隔线 */
+		border: solid var(--theme-border-color-strong);
+		border-width: 0 1px 1px 0;
 		border-radius: 0 !important;
 		box-shadow: none !important;
 		aspect-ratio: 16 / 9;
 
 		&:hover {
-			border-color: transparent;
+			border-color: var(--theme-border-color-strong);
 			box-shadow: none !important;
 			transform: none;
 		}
 	}
 
 	.add-card {
-		/* 平铺模式下保留虚线边框，仍可辨识为新建入口（browser-card 的 border:none 会命中，需在此恢复） */
-		border: 1px dashed var(--theme-border-color-strong);
+		/* 平铺模式下保留虚线边框，仍可辨识为新建入口 */
+		border: dashed var(--theme-border-color-strong);
+		border-width: 0 1px 1px 0;
 	}
 }
 
-/* 紧凑模式：移除全部卡片样式（边框/圆角/悬浮阴影位移），浏览器间仅 2px 间隔。
+/* 紧凑模式：保留加深边框，移除圆角/悬浮阴影位移，浏览器间无间距并共用 1px 分隔线。
    注意 arco-custom.less 对 .arco-card 的圆角/阴影带 !important，此处必须同级对抗 */
 .cards-grid.compact {
-	gap: 2px;
+	gap: 0;
+	border-top: 1px solid var(--theme-border-color-strong);
+	border-left: 1px solid var(--theme-border-color-strong);
 
 	.browser-card {
-		border: none;
+		border: solid var(--theme-border-color-strong);
+		border-width: 0 1px 1px 0;
 		border-radius: 0 !important;
 		box-shadow: none !important;
 
 		&:hover {
-			border-color: transparent;
+			border-color: var(--theme-border-color-strong);
 			box-shadow: none !important;
 			transform: none;
 		}
 	}
 
 	.add-card {
-		/* 紧凑模式下保留虚线边框，仍可辨识为新建入口
-		   （新建卡片同时带 browser-card 类，上方 border:none 会命中它，需在此恢复） */
-		border: 1px dashed var(--theme-border-color-strong);
+		/* 紧凑模式下保留虚线边框，仍可辨识为新建入口 */
+		border: dashed var(--theme-border-color-strong);
+		border-width: 0 1px 1px 0;
 		border-radius: 0 !important;
 		min-height: 60px;
 
@@ -523,7 +531,7 @@ onActivated(() => {
 	/* 默认 16:9 标准化宽高比（内容超出时高度可自适应撑开） */
 	aspect-ratio: 16 / 9;
 	background: transparent;
-	border: 1px solid var(--theme-border-color-light);
+	border: 1px solid var(--theme-border-color);
 	border-radius: 8px;
 	cursor: pointer;
 	transition: all 0.2s ease;
