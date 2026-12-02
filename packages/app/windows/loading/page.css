@@ -17,10 +17,7 @@ body {
 	border: 1px solid #d9dce1;
 	/* 与软件卡片级圆角对齐（8px） */
 	border-radius: 8px;
-	box-shadow:
-		0 8px 24px 0 rgba(0, 0, 0, 0.16),
-		0 4px 10px -4px rgba(0, 0, 0, 0.2),
-		0 12px 40px 8px rgba(0, 0, 0, 0.12);
+	box-shadow: 0 8px 24px 0 rgba(0, 0, 0, 0.16), 0 4px 10px -4px rgba(0, 0, 0, 0.2), 0 12px 40px 8px rgba(0, 0, 0, 0.12);
 	overflow: hidden;
 	user-select: none;
 	-webkit-app-region: drag;

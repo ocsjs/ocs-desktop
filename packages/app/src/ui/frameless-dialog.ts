@@ -7,7 +7,10 @@ export type FramelessTransparency = 'auto' | 'always' | 'never';
 /** 是否为 Windows 11+（build 22000 起支持无边框窗口原生圆角） */
 function isWindows11OrLater(): boolean {
 	if (process.platform !== 'win32') return false;
-	const parts = os.release().split('.').map((n) => parseInt(n, 10));
+	const parts = os
+		.release()
+		.split('.')
+		.map((n) => parseInt(n, 10));
 	return (parts[0] || 0) >= 10 && (parts[2] || 0) >= 22000;
 }
 

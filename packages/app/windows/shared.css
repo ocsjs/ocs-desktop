@@ -37,10 +37,7 @@ body.opaque {
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
-	box-shadow:
-		0 6px 16px rgba(0, 0, 0, 0.08),
-		0 3px 6px -4px rgba(0, 0, 0, 0.12),
-		0 9px 28px 8px rgba(0, 0, 0, 0.05);
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05);
 }
 body.opaque .dialog-card {
 	width: 100%;
