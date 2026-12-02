@@ -10,25 +10,10 @@
 
 import { app, ipcMain } from 'electron';
 import type { BrowserWindow } from 'electron';
+import type { InitLogEntry, InitStatus, InitStatusState } from '@ocs-desktop/common';
 
-export type InitStatus = 'idle' | 'loading' | 'done' | 'error' | 'restart';
-export type InitLogState = 'done' | 'active' | 'error';
-
-export interface InitLogEntry {
-	text: string;
-	state: InitLogState;
-	/** 序号，便于前端去重/排序 */
-	index: number;
-}
-
-/** loading 页订阅的状态载荷（经 ocs-init:status 推送 / ocs-init:get-status 返回） */
-export interface InitStatusState {
-	status: InitStatus;
-	message: string;
-	logs: InitLogEntry[];
-	/** 是否显示「切换为高速下载」按钮（非 CDN 源下载超时未完成后置 true） */
-	canSwitchToCdn?: boolean;
-}
+// 页面状态契约类型已上移至 @ocs-desktop/common（types.ts），此处仅做兼容 re-export
+export type { InitStatus, InitLogState, InitLogEntry, InitStatusState } from '@ocs-desktop/common';
 
 const initStatus: InitStatusState = {
 	status: 'idle',

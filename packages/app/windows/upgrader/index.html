@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:"
+		/>
+		<title>OCS桌面版 - 版本升级引导</title>
+		<link rel="stylesheet" href="../shared.css" />
+		<style>
+			/* 升级引导窗页面样式（外壳样式见 ../shared.css） */
+
+			.upgrader-footer {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 8px;
+			}
+			.download-link {
+				color: #165dff;
+				cursor: pointer;
+				text-decoration: none;
+			}
+			.download-link:hover {
+				color: #4080ff;
+				text-decoration: underline;
+			}
+
+			.phase {
+				font-size: 14px;
+				color: #1d2129;
+				font-weight: 500;
+				margin-bottom: 12px;
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				min-height: 20px;
+			}
+			.bar-wrap {
+				height: 8px;
+				background: #e5e6eb;
+				border-radius: 4px;
+				overflow: hidden;
+			}
+			.bar {
+				height: 100%;
+				width: 0%;
+				background: #165dff;
+				border-radius: 4px;
+				transition: width 0.3s ease;
+			}
+			.bar.indeterminate {
+				width: 30% !important;
+				animation: slide 1.2s ease-in-out infinite;
+			}
+			@keyframes slide {
+				0% {
+					margin-left: -30%;
+				}
+				100% {
+					margin-left: 100%;
+				}
+			}
+			.stats {
+				margin-top: 8px;
+				font-size: 12px;
+				color: #86909c;
+				min-height: 18px;
+			}
+
+			.error-box {
+				margin-top: 12px;
+				padding: 12px;
+				background: #ffece8;
+				border-radius: 4px;
+				display: none;
+			}
+			.error-text {
+				font-size: 12px;
+				color: #f53f3f;
+				white-space: pre-line;
+				word-break: break-all;
+				max-height: 90px;
+				overflow-y: auto;
+			}
+			.btns {
+				margin-top: 10px;
+				text-align: right;
+			}
+			.btns .dialog-btn {
+				height: 28px;
+				padding: 0 14px;
+				margin-left: 8px;
+				font-size: 13px;
+			}
+		</style>
+	</head>
+	<body class="opaque">
+		<div class="dialog-card">
+			<div class="dialog-header">
+				<div class="dialog-header-left">
+					<span class="dialog-title">OCS桌面版 - 版本升级引导</span>
+				</div>
+				<span id="dialog-close" class="dialog-close" title="关闭">✕</span>
+			</div>
+
+			<div class="dialog-body">
+				<div class="phase">
+					<span id="spin" class="spinner"></span>
+					<span id="phase-text">正在获取最新版本信息…</span>
+				</div>
+				<div class="bar-wrap"><div id="bar" class="bar indeterminate"></div></div>
+				<div id="stats" class="stats"></div>
+
+				<div id="error-box" class="error-box">
+					<div id="error-text" class="error-text"></div>
+					<div class="btns">
+						<button id="retry" type="button" class="dialog-btn">重试</button>
+						<button id="quit" type="button" class="dialog-btn dialog-btn-ghost">取消升级</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="dialog-footer upgrader-footer">
+				<span>当前版本过旧已停止自动更新支持，正在引导安装最新版本</span>
+				<a id="download-link" class="download-link">前往官网手动下载</a>
+			</div>
+		</div>
+
+		<script>
+			/**
+			 * 升级引导窗页面逻辑（状态经 preload 暴露的 window.ocsUpgrader
+			 * 与主进程通信，通道 upgrader:*，无任何网络能力）。
+			 */
+			(function () {
+				'use strict';
+
+				var api = window.ocsUpgrader;
+
+				var bar = document.getElementById('bar');
+				var phaseText = document.getElementById('phase-text');
+				var stats = document.getElementById('stats');
+				var spin = document.getElementById('spin');
+				var errorBox = document.getElementById('error-box');
+				var errorText = document.getElementById('error-text');
+
+				function close() {
+					if (api) api.close();
+				}
+				document.getElementById('dialog-close').addEventListener('click', close);
+				document.getElementById('retry').addEventListener('click', function () {
+					if (api) api.retry();
+				});
+				document.getElementById('quit').addEventListener('click', close);
+				document.getElementById('download-link').addEventListener('click', function () {
+					if (api) api.openDownloadPage();
+				});
+
+				function fmt(bytes) {
+					return !bytes ? '0 MB' : (bytes / 1024 / 1024).toFixed(1) + ' MB';
+				}
+
+				function render(s) {
+					errorBox.style.display = 'none';
+					spin.style.display = '';
+					if (s.phase === 'resolve') {
+						phaseText.textContent = '正在获取最新版本信息…';
+						bar.className = 'bar indeterminate';
+						stats.textContent = '';
+					} else if (s.phase === 'download') {
+						phaseText.textContent = '正在下载最新安装包（' + (s.version || '') + '）…';
+						bar.className = 'bar';
+						bar.style.width = (s.rate || 0) + '%';
+						stats.textContent =
+							fmt(s.loaded) + ' / ' + fmt(s.total) + '　' + (s.rate || 0).toFixed(1) + '%　' + fmt(s.speed) + '/s';
+					} else if (s.phase === 'install') {
+						phaseText.textContent = '下载完成（' + (s.version || '') + '）';
+						bar.className = 'bar';
+						bar.style.width = '100%';
+						stats.textContent = s.message || '等待安装确认…';
+					} else if (s.phase === 'error') {
+						phaseText.textContent = '升级失败';
+						spin.style.display = 'none';
+						stats.textContent = '';
+						errorText.textContent = s.message || '未知错误';
+						errorBox.style.display = 'block';
+					}
+				}
+
+				if (api) {
+					api.onState(render);
+				}
+			})();
+		</script>
+	</body>
+</html>

@@ -1,9 +1,8 @@
 // @ts-check
 import { app, BrowserWindow, nativeImage, shell } from 'electron';
 import path from 'path';
-import url from 'url';
 import fs from 'fs';
-import { isDevMode } from './utils';
+import { createFramelessDialog } from './ui/frameless-dialog';
 
 /**
  * 窗口图标路径：
@@ -79,57 +78,29 @@ export function createWindow() {
 }
 
 /**
- * 创建应用启动初始化期间的透明闪屏窗口。
+ * 创建应用启动初始化期间的闪屏窗口。
  *
- * 仅在内置 Chrome 需要解压（首次运行）时由 initChrome 创建并显示，
- * 加载独立的 public/loading.html（不依赖 web/Vue 项目），背景透明、只显示一个 loading 弹窗。
+ * 仅在内置 Chrome 需要解压（首次运行）时由 initChrome 创建并显示。
+ * 页面为 public/windows/loading 静态三件套（html/css/js，零构建，dev/packaged 路径一致）；
+ * 窗口形态由通用无边框小窗工厂提供（transparency=always：页面为透明背景 + CSS 卡片阴影设计）。
  * 状态经 IPC 推送（preload 暴露 window.ocsInit，通道 ocs-init:*），无网络能力。
  */
 export function createLoadingWindow(): BrowserWindow {
-	const win = new BrowserWindow({
-		title: 'ocs-loading',
-		icon: windowIconPath(),
+	const win = createFramelessDialog({
+		title: 'OCS桌面版 - 初始化',
 		width: 480,
-		height: 360,
-		center: true,
-		frame: false,
-		transparent: true,
-		hasShadow: false,
-		resizable: false,
-		minimizable: false,
-		maximizable: false,
-		fullscreenable: false,
-		skipTaskbar: true,
-		alwaysOnTop: true,
-		show: false,
-		webPreferences: {
-			zoomFactor: 1,
-			spellcheck: false,
-			webSecurity: true,
-			// loading 专用窄接口 preload（window.ocsInit，与主窗口 window.ocs 隔离）
-			preload: path.join(__dirname, '../preload/loading.js'),
-			nodeIntegration: false,
-			contextIsolation: true,
-			sandbox: true
-		}
+		height: 520,
+		transparency: 'always',
+		preload: path.join(__dirname, '../preload/loading.js')
 	});
 
-	// 加载独立 loading.html（file://）。按形态探测首个存在的路径：
-	// 1. 打包（asar 根下 out/renderer，publicDir 拷贝产物）
-	// 2. 构建产物直跑（getAppPath=out/main，上一级即 out/renderer）
-	// 3. dev 模式读 web 源文件（packages/web/public，不依赖 dev server）
-	// 注意：dev 模式下必须优先读源文件——out/renderer 是 electron-vite build 的历史产物，
-	// dev 不更新它，优先匹配会加载到过期内容（改动需重复构建才生效）
-	const devLoadingHtml = path.join(app.getAppPath(), '..', 'web', 'public', 'loading.html');
-	const loadingHtmlCandidates = isDevMode()
-		? [devLoadingHtml]
-		: [
-				path.join(app.getAppPath(), 'out', 'renderer', 'loading.html'),
-				path.join(app.getAppPath(), '..', 'renderer', 'loading.html'),
-				devLoadingHtml
-		  ];
-	const loadingHtmlPath = loadingHtmlCandidates.find((p) => fs.existsSync(p)) ?? loadingHtmlCandidates[0];
-	win.loadURL(url.pathToFileURL(loadingHtmlPath).href);
+	// windows/ 经 electron-builder 原样打包（files 含 windows），
+	// 主候选覆盖 dev 与打包；path.resolve 兜底覆盖构建产物直跑（getAppPath=out/main）
+	const candidates = [
+		path.join(app.getAppPath(), 'windows', 'loading', 'index.html'),
+		path.resolve('./windows/loading/index.html')
+	];
+	win.loadFile(candidates.find((p) => fs.existsSync(p)) ?? candidates[0]);
 
 	return win;
 }

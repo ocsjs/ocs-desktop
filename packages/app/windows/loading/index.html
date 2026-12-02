@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:"
+		/>
+		<title>OCS桌面版 - 初始化</title>
+		<link rel="stylesheet" href="../shared.css" />
+		<link rel="stylesheet" href="./page.css" />
+	</head>
+	<body>
+		<div id="card" class="result-wrapper">
+			<!-- 右上角常驻关闭按钮：初始化中点击弹页内确认框，出错/完成/重启中直接关闭 -->
+			<span id="close-btn" class="result-close" title="关闭">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+					<path d="M18 6L6 18M6 6l12 12" />
+				</svg>
+			</span>
+
+			<!-- a-result：icon 插槽 -->
+			<div class="result-icon">
+				<img src="../../public/favicon.png" alt="OCS" />
+			</div>
+			<!-- a-result：title（初始化状态） -->
+			<div id="title" class="result-title">OCS桌面版 - 初始化</div>
+
+			<!-- a-result：内容区（步骤列表） -->
+			<div class="result-content">
+				<ul id="log-list" class="log-list">
+					<li class="log-item active" data-index="0">
+						<span class="log-icon"><span class="spinner"></span></span>
+						<span class="log-text">正在准备初始化环境...</span>
+					</li>
+				</ul>
+			</div>
+
+			<!-- 底部操作区：仅出错或「切换高速下载」可用时显示 -->
+			<div id="footer" class="result-footer" hidden>
+				<button id="switch-btn" type="button" class="dialog-btn dialog-btn-outline" hidden>切换为高速下载</button>
+				<button id="quit-btn" type="button" class="dialog-btn dialog-btn-danger" hidden>退出软件</button>
+				<button id="footer-btn" type="button" class="dialog-btn">关闭</button>
+			</div>
+
+			<!-- 初始化期间点击关闭的确认弹窗（覆盖整个窗口，无遮罩，深阴影区分层级） -->
+			<div id="confirm-overlay" class="confirm-overlay">
+				<div class="confirm-dialog">
+					<div class="confirm-title">确认关闭？</div>
+					<div id="confirm-text" class="confirm-text">
+						初始化尚未完成：内置浏览器可能尚未下载完毕，其他初始化进程也可能尚未结束。现在关闭后软件将无法正常运行。
+
+确定要立即关闭并退出 OCS桌面版 吗？
+					</div>
+					<div class="confirm-actions">
+						<button id="confirm-cancel" type="button" class="dialog-btn dialog-btn-ghost">继续等待</button>
+						<button id="confirm-ok" type="button" class="dialog-btn dialog-btn-danger">立即关闭</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script src="./page.js"></script>
+	</body>
+</html>

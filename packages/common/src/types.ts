@@ -331,3 +331,46 @@ export type OcsEventSubscriber = <K extends keyof IpcEventMap>(
 	channel: K,
 	callback: (...args: IpcEventMap[K]) => void
 ) => () => void;
+
+/**
+ * ===== 无边框小窗 页面状态契约 =====
+ * 初始化窗口（createLoadingWindow）与升级引导窗（upgrader-stub）的
+ * 主进程 → 页面状态推送载荷；web 页面组件与主进程/preload 共用同一份类型。
+ */
+
+/** 初始化状态 */
+export type InitStatus = 'idle' | 'loading' | 'done' | 'error' | 'restart';
+export type InitLogState = 'done' | 'active' | 'error';
+
+export interface InitLogEntry {
+	text: string;
+	state: InitLogState;
+	/** 序号，便于前端去重/排序 */
+	index: number;
+}
+
+/** 初始化窗口订阅的状态载荷（经 ocs-init:status 推送 / ocs-init:get-status 返回） */
+export interface InitStatusState {
+	status: InitStatus;
+	message: string;
+	logs: InitLogEntry[];
+	/** 是否显示「切换为高速下载」按钮（非 CDN 源下载超时未完成后置 true） */
+	canSwitchToCdn?: boolean;
+}
+
+/** 升级引导器（upgrader-stub）页面状态（经 upgrader:state 推送） */
+export interface UpgraderPageState {
+	phase: 'resolve' | 'download' | 'install' | 'error';
+	/** 目标版本号（解析 latest.yml 后存在） */
+	version?: string;
+	/** 附加说明/错误详情 */
+	message?: string;
+	/** 下载进度 0-100 */
+	rate?: number;
+	/** 总字节数 */
+	total?: number;
+	/** 已下载字节数 */
+	loaded?: number;
+	/** 实时速率（字节/秒） */
+	speed?: number;
+}

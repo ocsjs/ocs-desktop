@@ -1,0 +1,191 @@
+/* 初始化窗口页面样式（a-result 布局；外壳按钮/加载动画见 ../shared.css） */
+
+/* 上下留白：给加深后的阴影留出展示空间，避免卡片贴边被窗口裁剪 */
+body {
+	padding: 16px 0;
+}
+
+/* ===== a-result 风格整体布局：无边框窗口整卡可拖拽（交互元素单独排除） ===== */
+.result-wrapper {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: 420px;
+	padding: 28px 20px 16px;
+	background-color: #fff;
+	border: 1px solid #d9dce1;
+	/* 与软件卡片级圆角对齐（8px） */
+	border-radius: 8px;
+	box-shadow:
+		0 8px 24px 0 rgba(0, 0, 0, 0.16),
+		0 4px 10px -4px rgba(0, 0, 0, 0.2),
+		0 12px 40px 8px rgba(0, 0, 0, 0.12);
+	overflow: hidden;
+	user-select: none;
+	-webkit-app-region: drag;
+	cursor: move;
+}
+/* 可交互/可滚动区域排除拖拽并恢复默认光标 */
+.result-wrapper button,
+.result-wrapper a,
+.result-close,
+.log-list,
+.confirm-overlay {
+	-webkit-app-region: no-drag;
+	cursor: default;
+}
+
+/* 右上角常驻关闭按钮 */
+.result-close {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	color: #c9cdd4;
+	cursor: pointer;
+}
+.result-close:hover {
+	color: #4e5969;
+}
+.result-close svg {
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+
+/* a-result icon 插槽 */
+.result-icon {
+	margin-bottom: 12px;
+}
+.result-icon img {
+	width: 48px;
+	height: 48px;
+	border-radius: 10px;
+	object-fit: contain;
+	display: block;
+}
+
+/* a-result title（初始化状态） */
+.result-title {
+	font-size: 16px;
+	line-height: 1.5;
+	font-weight: 500;
+	color: #1d2129;
+	text-align: center;
+	margin-bottom: 16px;
+	cursor: inherit;
+}
+
+/* a-result 内容区（步骤列表） */
+.result-content {
+	width: 100%;
+	padding: 24px 0;
+}
+
+.log-list {
+	list-style: none;
+	max-height: 320px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.log-list::-webkit-scrollbar {
+	width: 6px;
+}
+.log-list::-webkit-scrollbar-thumb {
+	background: #e5e6eb;
+	border-radius: 3px;
+}
+.log-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+.log-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+	margin-top: 1px;
+}
+.log-icon .log-check {
+	color: #00b42a;
+	width: 16px;
+	height: 16px;
+	display: block;
+}
+.log-icon .log-error {
+	color: #f53f3f;
+	width: 16px;
+	height: 16px;
+	display: block;
+}
+.log-text {
+	color: #86909c;
+	word-break: break-word;
+	/* 支持多行错误详情（各下载源失败原因逐行展示） */
+	white-space: pre-line;
+}
+.log-item.active .log-text {
+	color: #1d2129;
+	font-weight: 500;
+}
+.log-item.error .log-text {
+	color: #f53f3f;
+}
+
+/* 底部操作区 */
+.result-footer {
+	margin-top: 16px;
+	display: flex;
+	gap: 8px;
+}
+
+/* ===== 关闭确认弹窗（初始化期间点击关闭时展示） ===== */
+.confirm-overlay {
+	/* 覆盖整个窗口（不显示遮罩层），依赖深阴影与卡片区分层级 */
+	position: fixed;
+	inset: 0;
+	background: transparent;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	z-index: 10;
+}
+.confirm-dialog {
+	width: 360px;
+	max-width: 92vw;
+	background: #fff;
+	border: 1px solid #d9dce1;
+	border-radius: 8px;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+	padding: 20px;
+}
+.confirm-title {
+	font-size: 15px;
+	font-weight: 500;
+	color: #1d2129;
+	margin-bottom: 8px;
+}
+.confirm-text {
+	font-size: 13px;
+	color: #4e5969;
+	line-height: 1.7;
+	margin-bottom: 16px;
+	white-space: pre-line;
+}
+.confirm-actions {
+	display: flex;
+	gap: 12px;
+	justify-content: flex-end;
+}

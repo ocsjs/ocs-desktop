@@ -46,7 +46,9 @@ export default defineConfig({
 				input: {
 					index: path.resolve(__dirname, 'src/preload/index.ts'),
 					// 初始化 loading 闪屏窗口的专用窄接口 preload（window.ocsInit）
-					loading: path.resolve(__dirname, 'src/preload/loading.ts')
+					loading: path.resolve(__dirname, 'src/preload/loading.ts'),
+					// 升级引导窗的专用窄接口 preload（window.ocsUpgrader）
+					upgrader: path.resolve(__dirname, 'src/preload/upgrader.ts')
 				}
 			}
 		}
