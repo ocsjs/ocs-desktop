@@ -76,7 +76,10 @@ process.parentPort.on('message', async (event: { data: unknown; ports?: unknown[
 	} finally {
 		client.dispose();
 		transport.close();
-		// 结果已回传，主动退出（防脚本内悬挂定时器拖住进程）
-		process.exit(0);
+		// postMessage 为异步：立即 exit 会丢弃在途的 sandbox-result，
+		// 主进程只看到 exit(code=0) 且 settled=false → 正常完成被误判为「沙盒进程异常退出（code=0）」。
+		// 延迟 100ms 退出确保结果送达（与 worker close 的 browser-closed 延迟退出同理）；
+		// 定时退出不受脚本内悬挂定时器影响，仍保证进程必然回收。
+		setTimeout(() => process.exit(0), 100);
 	}
 });
