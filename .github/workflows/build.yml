@@ -150,12 +150,14 @@ jobs:
           echo "BUILDTIME=$BUILDTIME" >> $GITHUB_ENV
         shell: bash
 
+      # Release 直接公开发布（不再 draft）：安装包与 Release 页面对所有用户立即可见，
+      # 客户端自动更新由 publish-update 闸门单独控制（latest.yml 不上传则客户端无感知）
       - name: Create Release if not exists
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG_NAME=${GITHUB_REF#refs/tags/}
-          gh release create "$TAG_NAME" --draft --generate-notes || true
+          gh release create "$TAG_NAME" --generate-notes || true
 
       - name: Upload artifacts to GitHub Release
         env:
@@ -305,8 +307,10 @@ jobs:
 
   # 发布闸门（内嵌人工审批）：只上传 latest*.yml（win=latest.yml / mac=latest-mac.yml /
   # linux=latest-linux.yml）到 COS 更新目录，latest.yml 是客户端发现更新的唯一入口。
+  # Release 与安装包在 upload-release 阶段已公开发布，此处审批仅控制「客户端自动更新」：
   # 绑定 publish-update environment（需仓库 Settings → Environments 配置 Required reviewers）：
-  # 运行到此 job 会停在「Review deployments」，Approve 后客户端才能检测更新，Reject 则不发布；
+  # 运行到此 job 会停在「Review deployments」，Approve 后客户端才能检测更新，
+  # Reject 则客户端收不到自动更新（Release 页面和安装包下载链接仍公开可用）；
   # 等待审批期间 job 处于 waiting 状态，不占 runner、不计算分钟数（run 寿命上限 35 天）。
   # 数据源为该 tag 的 Release 附件（upload-release 已上传），不受 CI artifacts 3 天保留期限制。
   # 补发/重发历史版本请用独立的 publish-update.yml（手动触发，可指定任意 tag）。
@@ -380,10 +384,3 @@ jobs:
               sleep $((attempt * 15))
             done
           done
-
-      # 审批通过即最终确认：同步把 draft Release 转为正式发布（下载链接对外可用）
-      - name: 将 Release 转为正式发布
-        if: steps.check-secrets.outputs.available == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "${GITHUB_REF#refs/tags/}" --draft=false --repo ${{ github.repository }}
