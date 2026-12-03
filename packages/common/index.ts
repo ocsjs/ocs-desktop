@@ -15,5 +15,8 @@ export * from './src/types';
 export * from './src/remote.whitelists';
 export * from './src/scripts/interface';
 export * from './src/scripts/script';
+export * from './src/scripts/dynamic/manifest';
+export * from './src/scripts/dynamic/permission';
+export * from './src/scripts/dynamic/hosts';
 export { LoggerCore } from './src/logger.core';
 export { formatExtensionArguments } from './src/utils/browser.args';
