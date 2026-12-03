@@ -29,7 +29,9 @@ export default defineConfig({
 				input: {
 					index: path.resolve(__dirname, 'index.ts'),
 					// worker 子进程入口，打包为 out/main/script.js 供 fork
-					script: path.resolve(__dirname, 'src/worker/entry.ts')
+					script: path.resolve(__dirname, 'src/worker/entry.ts'),
+					// 动态脚本沙盒进程入口，打包为 out/main/sandbox-entry.js 供 utilityProcess.fork
+					'sandbox-entry': path.resolve(__dirname, 'src/scripts/dynamic/sandbox-entry.ts')
 				}
 			}
 		}

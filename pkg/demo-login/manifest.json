@@ -1,0 +1,26 @@
+{
+	"id": "demo-login",
+	"name": "示例站点-页面验证",
+	"version": "1.0.0",
+	"description": "动态自动化脚本（DynamicAutomationScript，DAS）最小真实示例：访问 example.com，读取标题与 H1 并做内容断言。",
+	"author": "OCS",
+	"homepage": "https://example.com",
+	"icon": "https://example.com/favicon.ico",
+	"hosts": ["example.com", "*.example.com"],
+	"grant": ["page:read", "page:write"],
+	"configs": {
+		"loginUrl": {
+			"label": "目标地址",
+			"type": "url",
+			"value": "https://example.com",
+			"placeholder": "输入或粘贴链接，自动补全 https://"
+		},
+		"expectText": {
+			"label": "H1 应包含文本",
+			"type": "text",
+			"value": "Example",
+			"required": true,
+			"placeholder": "断言 h1 内容包含的文本"
+		}
+	}
+}
