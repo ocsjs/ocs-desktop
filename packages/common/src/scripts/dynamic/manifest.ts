@@ -1,5 +1,6 @@
 /**
- * 第三方动态脚本清单（ScriptManifest）类型与校验。
+ * 动态自动化脚本（DynamicAutomationScript，简称 DAS / DynamicAs）清单类型与校验。
+ * 命名说明：统一使用 DynamicAs 前缀，避免与「用户脚本（userscript）」概念混淆。
  *
  * 手写校验器（零依赖，与 validateConfigValue 同风格），
  * 主进程 PackageParser 与直调入口共用同一份校验。
@@ -8,7 +9,7 @@ import type { Config } from '../interface';
 import { PERMISSIONS, type Permission } from './permission';
 import { isValidHostPattern } from './hosts';
 
-export interface ScriptManifest {
+export interface DynamicAsManifest {
 	/** 唯一标识（安装/更新键）：小写字母/数字/短横线 */
 	id: string;
 	name: string;
@@ -27,15 +28,7 @@ export interface ScriptManifest {
 	signature?: string;
 }
 
-export type ManifestValidation = { ok: true; manifest: ScriptManifest } | { ok: false; errors: string[] };
-
-/** 动态脚本调试运行状态（开发者工具面板查询用） */
-export interface DebugRunStatus {
-	running: boolean;
-	manifest?: { id: string; name: string; version: string };
-	startedAt?: number;
-	lastResult?: { ok: boolean; error?: string; finishedAt: number };
-}
+export type ManifestValidation = { ok: true; manifest: DynamicAsManifest } | { ok: false; errors: string[] };
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
@@ -112,5 +105,5 @@ export function validateManifest(raw: unknown): ManifestValidation {
 	if (errors.length) {
 		return { ok: false, errors };
 	}
-	return { ok: true, manifest: m as unknown as ScriptManifest };
+	return { ok: true, manifest: m as unknown as DynamicAsManifest };
 }

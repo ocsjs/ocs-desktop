@@ -1,5 +1,5 @@
 /**
- * 第三方动态脚本权限引擎（PermissionEngine）。
+ * 动态自动化脚本（DynamicAutomationScript，DAS）权限引擎（PermissionEngine）。
  *
  * 双端可用（主进程安装校验 / worker RPC 检查点 / 渲染层确认弹窗文案）。
  * 设计见 .codebuddy/plans/dynamic-script-security-model.md §4。

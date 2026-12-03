@@ -8,7 +8,6 @@ import type { Cookie, LaunchOptions } from 'playwright-core';
 import type { AutomationScript } from './scripts/script';
 import type { Config } from './scripts/interface';
 import type { UpdateInformationResource } from './api';
-import type { DebugRunStatus } from './scripts/dynamic/manifest';
 
 /** 生成产物（remote-methods.generated.ts）所需的类型转发 */
 export type { ValidBrowser } from './interface';
@@ -325,10 +324,6 @@ export interface IpcEventMap {
 	quit: [];
 	/** ScriptWorker 子进程事件转发（主进程托管 utilityProcess → 渲染进程，按 uid 过滤） */
 	'script-worker': [payload: ScriptWorkerEventPayload];
-	/** 动态脚本调试：沙盒进程脚本日志转发（开发者工具面板 → devtools console） */
-	'script-debug-log': [level: 'log' | 'warn' | 'error', text: string];
-	/** 动态脚本调试：运行状态变更推送 */
-	'script-debug-status': [status: DebugRunStatus];
 }
 
 /** 类型化事件订阅（主进程 → 渲染进程），返回取消订阅函数 */

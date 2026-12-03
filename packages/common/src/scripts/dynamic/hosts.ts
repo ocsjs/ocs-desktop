@@ -1,5 +1,5 @@
 /**
- * hosts 域名白名单匹配器（第三方脚本 URL 约束）。
+ * hosts 域名白名单匹配器（动态自动化脚本（DAS）URL 约束）。
  *
  * 规则（对齐 Chrome Extension match pattern 语义）：
  * - 'example.com'：精确匹配该域（不含子域）
