@@ -5,9 +5,32 @@
 			size="small"
 			class="mb-2"
 			placeholder="输入脚本名搜索"
+			:disabled="state.loading || !!state.error"
 		/>
 
+		<div
+			v-if="state.loading"
+			class="p-5 text-center"
+		>
+			<a-spin tip="正在加载自动化程序..." />
+		</div>
+		<a-result
+			v-else-if="state.error"
+			status="error"
+			title="自动化程序加载失败"
+			:subtitle="state.error"
+		>
+			<template #extra>
+				<a-button
+					type="primary"
+					@click="loadRawScripts"
+				>
+					重新加载
+				</a-button>
+			</template>
+		</a-result>
 		<CommonSelector
+			v-else
 			:selected="props.automationScripts.map((s) => ({ key: s.name, ...s }))"
 			:multiple="props.multiple"
 			:list="scripts.map((s) => ({ key: s.name, ...s }))"
@@ -70,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, computed } from 'vue';
+import { reactive, computed, onMounted, ref } from 'vue';
 import { RawAutomationScript } from './index';
 import CommonSelector from '../CommonSelector.vue';
 import { bridge } from '../../utils/bridge';
@@ -78,7 +101,9 @@ import { iconUrl } from '../../utils';
 import { GlobeIcon } from 'lucide-vue-next';
 
 const state = reactive({
-	search: ''
+	search: '',
+	loading: true,
+	error: ''
 });
 
 /** 加载失败的图标地址集合，命中后改用默认地球图标 */
@@ -99,8 +124,23 @@ const emits = defineEmits<{
 	(e: 'confirm', automationScripts: RawAutomationScript[]): void;
 }>();
 
-const RawScripts = await bridge.methods.getRawScripts();
-const scripts = computed<RawAutomationScript[]>(() => RawScripts.filter((s) => s.name.includes(state.search)));
+const rawScripts = ref<RawAutomationScript[]>([]);
+const scripts = computed<RawAutomationScript[]>(() => rawScripts.value.filter((s) => s.name.includes(state.search)));
+
+onMounted(loadRawScripts);
+
+/** 在生命周期内加载数据，保持 setup 同步，避免无 Suspense 时组件不渲染 */
+async function loadRawScripts() {
+	state.loading = true;
+	state.error = '';
+	try {
+		rawScripts.value = (await bridge.methods.getRawScripts()) ?? [];
+	} catch (error) {
+		state.error = error instanceof Error ? error.message : String(error);
+	} finally {
+		state.loading = false;
+	}
+}
 
 /** 最多展示的配置项数量 */
 const MAX_CONFIG_VISIBLE = 2;
