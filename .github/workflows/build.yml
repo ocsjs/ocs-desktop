@@ -2,6 +2,17 @@ name: Build and Upload
 
 on:
   workflow_dispatch:
+    inputs:
+      win-sign-mode:
+        description: |
+          Windows 签名模式：hook=构建内签名（test-signing 测试证书）；
+          post-build=构建后签名（trusted build system 流程，release-signing 正式证书要求，
+          需先配置 GitHub.com 连接器 + SignPath GitHub App + zip 类型 artifact configuration）
+        type: choice
+        options:
+          - hook
+          - post-build
+        default: hook
 
 env:
   # 腾讯云 COS（非机密；机密仅需 secrets.TENCENT_SECRET_ID / TENCENT_SECRET_KEY）
@@ -92,7 +103,8 @@ jobs:
           SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
           SIGNPATH_POLICY_SLUG: ${{ secrets.SIGNPATH_POLICY_SLUG }}
-
+          # post-build 模式下 win-sign.js 构建内钩子整体跳过，改由下方构建后签名步骤完成
+          WIN_SIGN_MODE: ${{ inputs.win-sign-mode || 'hook' }}
       # mac 防回归冒烟：electronFuses 改写 Electron Framework 后若未重签，
       # arm64 会在启动首次读 fuse 时被内核 SIGKILL（Code Signature Invalid）。
       # codesign --verify 全量校验页哈希；ELECTRON_RUN_AS_NODE 真实执行一次二进制走启动路径。
@@ -107,6 +119,50 @@ jobs:
           codesign -dv --verbose=2 "$APP_DIR" 2>&1 | head -20
           ELECTRON_RUN_AS_NODE=1 "$APP_DIR/Contents/MacOS/OCS Desktop" -e "process.exit(0)"
           echo "mac app signature & launch smoke test OK"
+
+      # ── 构建后签名模式（win-sign-mode=post-build）──────────────────────────────
+      # trusted build system 流程：未签名安装包先存为 GitHub workflow artifact，
+      # 官方 action 以 artifact-id 提交 SignPath（origin 元数据由 GitHub 提供不可伪造），
+      # 签回后原地替换并重建 latest.yml/blockmap。后续 Upload artifacts / upload-release /
+      # upload-cos / publish-update 全部无感知复用，产物与构建内签名模式完全同构。
+      # 控制台前置：GitHub.com 连接器链接 project + 仓库安装 SignPath GitHub App +
+      # zip 类型 artifact configuration（slug 配到仓库变量 SIGNPATH_ZIP_ARTIFACT_CONFIG_SLUG）
+      - name: Upload unsigned installer for signing
+        if: matrix.platform == 'win' && inputs.win-sign-mode == 'post-build'
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          # run_id 后缀规避 upload-artifact 同名冲突 bug；1 天保留期（签完即无用）
+          name: unsigned-win-installer-${{ github.run_id }}
+          path: releases/ocs-*-setup-win-x64.exe
+          retention-days: 1
+
+      - name: Sign installer via SignPath
+        if: matrix.platform == 'win' && inputs.win-sign-mode == 'post-build'
+        id: signpath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ZIP_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Replace installer and regenerate update metadata
+        if: matrix.platform == 'win' && inputs.win-sign-mode == 'post-build'
+        shell: bash
+        run: |
+          set -e
+          SIGNED_EXE=$(find signed -name '*-setup-win-x64.exe' | head -1)
+          TARGET_EXE=$(ls releases/ocs-*-setup-win-x64.exe)
+          echo "签名后安装包：$SIGNED_EXE → $TARGET_EXE"
+          cp "$SIGNED_EXE" "$TARGET_EXE"
+          # latest.yml 的 sha512/size 与 blockmap 必须按签名后文件重建，
+          # 否则 electron-updater 客户端更新校验失败
+          node packages/app/scripts/regen-update-meta.js
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7

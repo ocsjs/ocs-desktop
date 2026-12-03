@@ -103,6 +103,14 @@ async function downloadSignedArtifact(ctx, signingRequestId) {
 // electron-builder 26 CustomWindowsSign 签名：(configuration, packager?)，
 // 待签名文件路径在 configuration.path（v24/25 的第二参数 filePath 签名已废弃）
 module.exports = async function winSign(configuration) {
+	// 构建后签名模式（trusted build system 流程，release-signing 正式证书要求）：
+	// 构建内不签名，由 build.yml 在构建后通过 signpath/github-action-submit-signing-request
+	// 提交 GitHub artifact 完成签名，再由 regen-update-meta.js 重建 latest.yml/blockmap
+	if (process.env.WIN_SIGN_MODE === 'post-build') {
+		log('WIN_SIGN_MODE=post-build，构建内签名跳过（由 workflow 构建后签名）');
+		return;
+	}
+
 	const token = process.env.SIGNPATH_API_TOKEN;
 	// fork/PR/本地构建无 secrets：静默降级为不签名（沿用 check-secrets 模式，不阻塞构建）
 	if (!token) {
