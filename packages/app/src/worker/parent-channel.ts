@@ -20,10 +20,18 @@ export function sendToParent(message: any): void {
 	}
 }
 
-/** 监听父进程消息（parentPort 的 MessageEvent 取 data 字段） */
+/** 监听父进程消息（parentPort 的 MessageEvent 取 data 字段；转移端口经 e.ports 归一到 message.port） */
 export function onParentMessage(handler: (message: any) => void): void {
 	if (parentPort) {
-		parentPort.on('message', (e: any) => handler(e.data));
+		parentPort.on('message', (e: any) => {
+			const data = e.data;
+			// Electron utilityProcess 的转移端口经 e.ports 送达（不在 data 中），
+			// 归一为 message.port 供分发层注入方法首参（DAS 沙盒 RPC 通道）
+			if (data && typeof data === 'object' && Array.isArray(e.ports) && e.ports.length && !data.port) {
+				data.port = e.ports[0];
+			}
+			handler(data);
+		});
 	} else {
 		// eslint-disable-next-line no-undef
 		process.on('message', handler);

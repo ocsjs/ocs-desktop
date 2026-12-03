@@ -49,6 +49,13 @@
 						class="script-icon-fallback"
 					/>
 					<span> {{ script.name }} </span>
+					<a-tag
+						v-if="script.dasManifest"
+						size="small"
+						color="orange"
+					>
+						第三方
+					</a-tag>
 				</div>
 			</template>
 			<template #extra>
@@ -63,6 +70,29 @@
 					</template>
 				</a-button>
 			</template>
+			<!-- DAS 第三方程序：基本信息与声明权限（配置项之前展示） -->
+			<div
+				v-if="script.dasManifest"
+				class="das-meta"
+			>
+				<span>v{{ script.dasManifest.version }}</span>
+				<span v-if="script.dasManifest.author">作者：{{ script.dasManifest.author }}</span>
+				<a-tag
+					v-for="p of dasPermissions(script.dasManifest)"
+					:key="p.permission"
+					size="small"
+					:color="p.risk === 'high' ? 'red' : p.risk === 'medium' ? 'orange' : 'gray'"
+					:title="p.description"
+				>
+					{{ p.label }}
+				</a-tag>
+			</div>
+			<div
+				v-if="script.dasManifest?.description"
+				class="das-desc"
+			>
+				{{ script.dasManifest.description }}
+			</div>
 			<div>
 				<div
 					v-for="(cfg, cfgKey) of script.configs"
@@ -180,8 +210,8 @@
 <script setup lang="ts">
 import { reactive } from 'vue';
 import { RawAutomationScript } from './index';
-import type { Config } from '@ocs-desktop/common/web';
-import { normalizeUrl, validateConfigValue } from '@ocs-desktop/common/web';
+import type { Config, DynamicAsManifest } from '@ocs-desktop/common/web';
+import { normalizeUrl, validateConfigValue, PermissionEngine } from '@ocs-desktop/common/web';
 import { iconUrl } from '../../utils';
 import { GlobeIcon, XIcon, LinkIcon, CircleAlertIcon, CogIcon, LockIcon } from 'lucide-vue-next';
 
@@ -195,6 +225,11 @@ const emits = defineEmits<{
 
 /** 加载失败的图标地址集合，命中后改用默认地球图标 */
 const failedIcons = reactive(new Set<string>());
+
+/** DAS 声明权限展示数据（按风险降序：高危排前） */
+function dasPermissions(manifest: DynamicAsManifest) {
+	return PermissionEngine.describe(manifest.grant);
+}
 
 /** 格式错误提示：key = `${脚本索引}-${配置项key}` */
 const errors = reactive<Record<string, string | undefined>>({});
@@ -268,6 +303,24 @@ function remove(index: number) {
 	font-size: 12px;
 	color: var(--theme-text-color-secondary);
 	line-height: 1.6;
+}
+
+/* DAS 第三方程序：基本信息与权限行 */
+.das-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--theme-text-color-secondary);
+	margin-bottom: 6px;
+}
+
+.das-desc {
+	font-size: 12px;
+	color: var(--theme-text-color-secondary);
+	line-height: 1.6;
+	margin-bottom: 6px;
 }
 
 .script-icon {

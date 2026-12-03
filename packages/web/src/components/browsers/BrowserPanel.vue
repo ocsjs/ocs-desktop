@@ -250,6 +250,7 @@
 		>
 			<template #title> 选择自动化程序 </template>
 			<AutomationScriptSelector
+				ref="selectorRef"
 				:automation-scripts="instance.automationScripts"
 				@confirm="
 					(as) => {
@@ -257,7 +258,11 @@
 						state.showAutomationScriptSelector = false;
 					}
 				"
-			></AutomationScriptSelector>
+			>
+				<template #actions>
+					<a-button @click="addThirdPartyScript"> <PlusIcon /> 添加第三方程序 </a-button>
+				</template>
+			</AutomationScriptSelector>
 		</a-modal>
 	</div>
 </template>
@@ -279,6 +284,8 @@ import BrowserPreview from './BrowserPreview.vue';
 import { Process } from '../../utils/process';
 import { FRAMERATE_TO_NTH_FRAME, QUALITY_TO_PARAMS } from '../../composables/useScreencastVisibility';
 import { bridge } from '../../utils/bridge';
+import { Message } from '@arco-design/web-vue';
+import { PermissionEngine } from '@ocs-desktop/common/web';
 
 import UsageAlertCollapse from '../UsageAlertCollapse.vue';
 import { getDisplayNotes } from '../../utils/display-notes';
@@ -306,6 +313,28 @@ const tagsRef = ref<InstanceType<typeof Tags>>();
 defineExpose({
 	openAddTagModal: () => tagsRef.value?.openAddModal()
 });
+
+/** 选择器实例（添加第三方程序后刷新列表用） */
+const selectorRef = ref<InstanceType<typeof AutomationScriptSelector>>();
+
+/** 添加第三方程序（DAS）：选择文件夹/压缩包 → 主进程校验解析入库 → 刷新选择器列表 */
+async function addThirdPartyScript() {
+	try {
+		const result = await bridge.methods.dynamicAsInstall();
+		if (!result) return;
+		const { manifest, overwritten } = result;
+		const permissions = PermissionEngine.describe(manifest.grant)
+			.map((p) => p.label)
+			.join('、');
+		Message.success({
+			content: `已${overwritten ? '更新' : '添加'}第三方程序「${manifest.name}」（v${manifest.version}），声明权限：${permissions || '无'}`,
+			duration: 5000
+		});
+		await selectorRef.value?.loadRawScripts();
+	} catch (e) {
+		Message.error('添加第三方程序失败：' + (e instanceof Error ? e.message : String(e)));
+	}
+}
 
 /** 面板缩略图推流：运行进程（仅仍在运行时返回） */
 const panelProcess = computed(() => Process.from(props.browser.uid));

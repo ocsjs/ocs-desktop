@@ -1,4 +1,4 @@
-import { app, utilityProcess, UtilityProcess } from 'electron';
+import { app, utilityProcess, UtilityProcess, MessagePortMain } from 'electron';
 import path from 'path';
 import { Logger } from '../logger';
 import { getCurrentWebContents } from '../utils';
@@ -14,6 +14,22 @@ const logger = Logger('script-worker-host');
 const workers = new Map<string, UtilityProcess>();
 /** 已完成 spawn 的 worker（postMessage 在 spawn 前不保证送达，须延迟发送） */
 const spawned = new Set<string>();
+
+/**
+ * 自定义消息拦截器（如 DAS 运行编排）：返回 true 表示已消费，不再转发渲染层。
+ * 用注册模式而非直接 import 业务模块，避免 worker.host ↔ 业务方循环依赖。
+ */
+type WorkerMessageInterceptor = (uid: string, msg: { event?: string; args?: any[] }) => boolean;
+let messageInterceptor: WorkerMessageInterceptor | undefined;
+export function registerWorkerMessageInterceptor(interceptor: WorkerMessageInterceptor): void {
+	messageInterceptor = interceptor;
+}
+
+/** worker 退出钩子（如回收其名下的 DAS 沙盒） */
+const exitListeners = new Set<(uid: string) => void>();
+export function onWorkerExit(listener: (uid: string) => void): void {
+	exitListeners.add(listener);
+}
 
 /**
  * fork ScriptWorker 子进程（幂等：同 uid 已存在则忽略）。
@@ -70,6 +86,12 @@ export async function scriptWorkerLaunch(uid: string): Promise<number> {
 			setSessionCookies(uid, msg.args?.[1]);
 			return;
 		}
+		// 业务自定义消息（如 DAS 运行请求）：已消费则不转发渲染层
+		try {
+			if (messageInterceptor?.(uid, msg)) return;
+		} catch (e) {
+			logger.error('worker 消息拦截器执行失败', { uid, event: msg?.event, error: String(e) });
+		}
 		push({ uid, kind: 'message', event: msg?.event, args: msg?.args });
 	});
 	(child as any).on('exit', (code: number | null, signal: string | null) => {
@@ -82,11 +104,41 @@ export async function scriptWorkerLaunch(uid: string): Promise<number> {
 		if (code !== 0 || signal) {
 			logger.warn('script worker 异常退出', { uid, pid: child.pid, code, signal });
 		}
+		for (const listener of exitListeners) {
+			try {
+				listener(uid);
+			} catch (e) {
+				logger.error('worker 退出钩子执行失败', { uid, error: String(e) });
+			}
+		}
 		push({ uid, kind: 'exit', code });
 	});
 
 	// 返回 pid 供调用方做代际校验（见 scriptWorkerKill 的 expectedPid）
 	return child.pid ?? -1;
+}
+
+/** 向指定 worker 发送消息并转发 MessagePort（端口仅走 transfer，接收端经 e.ports 取得） */
+export function scriptWorkerSendWithTransfer(
+	uid: string,
+	message: { event: string; args: any[] },
+	transfer: MessagePortMain[]
+): void {
+	const child = workers.get(uid);
+	if (!child) {
+		logger.warn('script worker 不存在，带端口消息被丢弃', { uid, event: message?.event });
+		return;
+	}
+	const doSend = () => {
+		try {
+			child.postMessage(message, transfer);
+			logger.info('script worker 带端口消息已发送', { uid, event: message?.event, queued: !spawned.has(uid) });
+		} catch (e) {
+			logger.error('script worker 带端口消息发送失败', { uid, event: message?.event, error: String(e) });
+		}
+	};
+	if (spawned.has(uid)) doSend();
+	else child.once('spawn', doSend);
 }
 
 /** 向指定 worker 发送消息（worker 不存在时静默忽略，对齐原 shell.connected 守卫语义） */

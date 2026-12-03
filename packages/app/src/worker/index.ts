@@ -10,9 +10,17 @@ import fs from 'fs';
 import { chromium, BrowserContext, Page, LaunchOptions, Response, Request, CDPSession } from 'playwright-core';
 import type { Cookie } from 'playwright-core';
 import { SessionKeepaliveSync, normalizeCookiesForInjection } from './session-keepalive';
-import type { AppStore, Config, ScriptWorker as ScriptWorkerContract, SystemScriptContext } from '@ocs-desktop/common';
+import type {
+	AppStore,
+	Config,
+	ScriptWorker as ScriptWorkerContract,
+	SystemScriptContext,
+	DynamicAsManifest
+} from '@ocs-desktop/common';
 import { AutomationScripts, LegacyScriptMappings } from '../scripts/index';
 import { runSystemScripts } from '../scripts/system';
+import { attachDynamicAsRuntimeHost } from '../scripts/dynamic/runtime-host';
+import { transportFromNodePort } from '../scripts/dynamic/rpc';
 import { initHttpCache } from '../utils/http-cache';
 import _get from 'lodash/get';
 import { sendToParent } from './parent-channel';
@@ -25,7 +33,7 @@ import { getBrowserMajorVersion, getExtensionPaths } from '../utils/browser';
 
 const { bgRedBright, bgBlueBright, bgYellowBright, bgGray } = new Chalk({ level: 2 });
 
-type AS = { name: string; configs: Record<string, Config> };
+type AS = { name: string; configs: Record<string, Config>; /** DAS 第三方程序标识（存在即走沙盒执行分支） */ dasId?: string };
 
 type BrowserInfo = { name: string; notes: string; tags: { color: string; name: string }[] };
 
@@ -468,12 +476,52 @@ export class ScriptWorker implements ScriptWorkerContract {
 	}
 
 	/**
+	 * DAS：主进程经端口转发调用（dasAttach）。
+	 * 在已启动的业务浏览器上新开页面并挂载 RPC Host（权限检查点），
+	 * 页面能力经权限门控暴露给沙盒进程（浏览器可执行路径等业务参数无需在此解析——浏览器已在运行）。
+	 */
+	async dasAttach(port: unknown, manifest: DynamicAsManifest, runId: string): Promise<void> {
+		console.log(`[das:${manifest.id}] 收到 dasAttach，挂载 RPC Host（runId=${runId}）`);
+		try {
+			if (!this.browser) {
+				throw new Error('浏览器尚未启动或已关闭');
+			}
+			const page = await this.browser.newPage();
+			attachDynamicAsRuntimeHost(transportFromNodePort(port as never), {
+				page,
+				context: this.browser,
+				manifest,
+				logger: (level, msg, meta) => console.log(`[das:${manifest.id}:${level}]`, msg, meta ? JSON.stringify(meta) : '')
+			});
+			console.log(`[das:${manifest.id}] RPC Host 已挂载`);
+		} catch (e) {
+			// 快速失败回传主进程（runner 结算并强杀沙盒），避免沙盒 RPC 空等到超时
+			const error = e instanceof Error ? e.message : String(e);
+			console.error(`[das:${manifest.id}] Host 挂载失败：`, error);
+			sendToParent({ event: 'das-attach-error', args: [runId, error] });
+		}
+	}
+
+	/** DAS：主进程运行结果回传（runner.finish → dasRunResult），解除 runDynamicAs 的等待 */
+	dasRunResult(runId: string, result: { ok: boolean; error?: string }): void {
+		const settle = dasPending.get(runId);
+		if (!settle) return;
+		dasPending.delete(runId);
+		settle(result);
+	}
+
+	/**
 	 * 父进程断开（IPC disconnect）/收到终止信号时的自我回收：
 	 * 尽力关闭浏览器（含 Chromium）后由入口 process.exit。
 	 * 与 close() 的区别：不发送任何 IPC 事件——此时 IPC 通道已断开，send 会抛错导致无法退出。
 	 * 用于防止父进程（渲染进程）被强杀（如 dev 调试 Ctrl+C）后 worker 及其 Chromium 成为孤儿进程。
 	 */
 	async dispose() {
+		// 结算全部 DAS 等待（浏览器关闭后沙盒结果已不可能回传，防 await 悬挂）
+		for (const [, settle] of dasPending) {
+			settle({ ok: false, error: '浏览器已关闭' });
+		}
+		dasPending.clear();
 		try {
 			this.stopMemoryReporting();
 			this.stopPageListTracking();
@@ -1404,6 +1452,41 @@ function transformScriptConfigToRaw(configs: AS['configs']) {
 }
 
 /**
+ * DAS 运行等待表（模块级：runAutomationScripts 为独立函数，dasRunResult 为类方法，共享此表）。
+ * runId → 结算回调；主进程 runner 回传 dasRunResult 后解除 await。
+ */
+const dasPending = new Map<string, (result: { ok: boolean; error?: string }) => void>();
+let dasRunSeq = 0;
+
+/**
+ * 请求主进程运行动态自动化脚本（DAS）：主进程从安装目录加载代码并 fork 沙盒执行，
+ * 页面能力经 dasAttach 挂载的 RPC Host（权限检查点）提供。等待运行结果（失败仅记日志，不阻塞浏览器）。
+ */
+async function runDynamicAs(opts: { ps: AS; configs: Record<string, unknown> }): Promise<void> {
+	const { ps, configs } = opts;
+	const dasId = ps.dasId!;
+	const runId = `${dasId}#${++dasRunSeq}`;
+	console.log(`[das:${dasId}] 请求运行第三方程序「${ps.name}」（runId=${runId}）`);
+	const result = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+		dasPending.set(runId, resolve);
+		sendToParent({ event: 'das-run', args: [dasId, configs, runId] });
+		// 兜底：主进程沙盒看门狗（5 分钟）之外再留 30s 余量，防极端情况下 Promise 永不结算
+		const timer = setTimeout(
+			() => {
+				if (dasPending.delete(runId)) {
+					resolve({ ok: false, error: '运行结果回传超时' });
+				}
+			},
+			5 * 60 * 1000 + 30 * 1000
+		);
+		timer.unref?.();
+	});
+	if (!result.ok) {
+		console.error(`[das:${dasId}] 第三方程序运行失败：${result.error || '未知错误'}`);
+	}
+}
+
+/**
  * 运行自动化程序
  */
 async function runAutomationScripts(opts: {
@@ -1439,7 +1522,14 @@ async function runAutomationScripts(opts: {
 				// 优先匹配合并后的脚本名；未命中时兼容合并前的旧配置名（迁移补全登录方式）
 				const legacy = LegacyScriptMappings.find((m) => m.names.includes(ps.name));
 				const script = AutomationScripts.find((s) => s.name === ps.name) ?? legacy?.script;
-				if (!script) return;
+				if (!script) {
+					// DAS 第三方程序：不在官方注册表内，交由主进程沙盒执行（进程隔离 + RPC 权限门控），
+					// 与官方脚本一样并行运行、失败互不影响
+					if (ps.dasId) {
+						await runDynamicAs({ ps, configs });
+					}
+					return;
+				}
 				if (legacy) configs = legacy.migrate(configs);
 				script.on('script-data', (...msg) => console.log(...msg));
 				script.on('script-error', (...msg) =>

@@ -8,6 +8,7 @@ import type { Cookie, LaunchOptions } from 'playwright-core';
 import type { AutomationScript } from './scripts/script';
 import type { Config } from './scripts/interface';
 import type { UpdateInformationResource } from './api';
+import type { DynamicAsManifest } from './scripts/dynamic/manifest';
 
 /** 生成产物（remote-methods.generated.ts）所需的类型转发 */
 export type { ValidBrowser } from './interface';
@@ -89,7 +90,12 @@ export interface UserScripts {
 }
 
 /** 自动化脚本的纯数据形态（跨进程传输时丢失方法/事件，仅保留数据字段） */
-export type RawAutomationScript = Pick<AutomationScript, 'configs' | 'name' | 'icon' | 'needOCR'>;
+export type RawAutomationScript = Pick<AutomationScript, 'configs' | 'name' | 'icon' | 'needOCR'> & {
+	/** 动态自动化脚本（DAS）标识：存在即第三方程序，值为 manifest.id（运行时按此从安装目录取代码） */
+	dasId?: string;
+	/** DAS 清单（第三方标识/权限/基本信息展示；运行时不信任此副本，以安装目录内 manifest 为准） */
+	dasManifest?: DynamicAsManifest;
+};
 
 /** 批量预下载用户脚本的单项结果 */
 export interface DownloadUserscriptResult {

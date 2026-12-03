@@ -43,6 +43,9 @@ import { sendToRenderer } from './events';
 import { scriptWorkerLaunch, scriptWorkerSend, scriptWorkerKill } from './worker.host';
 import { clearCookieStore } from '../session/cookie-store';
 import { cancelCloseWatchdog } from '../close.watchdog';
+import { installDynamicAsFromUserPick, listInstalledDynamicAs } from '../scripts/dynamic/installer';
+// 副作用导入：注册 DAS 运行编排的 worker 消息拦截器与退出钩子（见 runner.ts）
+import '../scripts/dynamic/runner';
 
 /**
  * 主进程 methods 远程调用实现（RemoteMethods 契约的唯一真相源）。
@@ -207,7 +210,22 @@ export const methods = {
 	/** 清空网站图标缓存（内存 + 磁盘） */
 	clearIconCache: () => clearIconCache(),
 	isDirectory: (path: string) => fs.statSync(path).isDirectory(),
-	getRawScripts: () => JSON.parse(JSON.stringify(AutomationScripts)) as RawAutomationScript[],
+	getRawScripts: () => {
+		const official = JSON.parse(JSON.stringify(AutomationScripts)) as RawAutomationScript[];
+		// 合并已安装的第三方动态自动化脚本（DAS）：复用自动化程序选择/配置/卡片展示流程，
+		// dasId 为运行时的真实身份（worker 按此走沙盒执行分支），dasManifest 供第三方标识/权限/基本信息展示
+		const thirdParty: RawAutomationScript[] = listInstalledDynamicAs().map((manifest) => ({
+			name: manifest.name,
+			icon: manifest.icon,
+			needOCR: false,
+			configs: manifest.configs || {},
+			dasId: manifest.id,
+			dasManifest: manifest
+		}));
+		return [...official, ...thirdParty];
+	},
+	/** 添加第三方程序（DAS）：弹窗选择文件夹或 .ocspkg/.zip 压缩包 → 校验解析 → 安装入库；取消返回 null */
+	dynamicAsInstall: () => installDynamicAsFromUserPick(),
 	encryptRenderString: (content: string) => encryptRenderString(content),
 	decryptRenderString: (content: string) => decryptRenderString(content),
 	/** 导出数据：用户密码加密（跨机器可移植，scrypt 派生密钥） */

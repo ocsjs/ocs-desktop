@@ -5,12 +5,35 @@
 			size="small"
 			class="mb-2"
 			placeholder="输入脚本名搜索"
+			:disabled="state.loading || !!state.error"
 		/>
 
+		<div
+			v-if="state.loading"
+			class="p-5 text-center"
+		>
+			<a-spin tip="正在加载自动化程序..." />
+		</div>
+		<a-result
+			v-else-if="state.error"
+			status="error"
+			title="自动化程序加载失败"
+			:subtitle="state.error"
+		>
+			<template #extra>
+				<a-button
+					type="primary"
+					@click="loadRawScripts"
+				>
+					重新加载
+				</a-button>
+			</template>
+		</a-result>
 		<CommonSelector
-			:selected="props.automationScripts.map((s) => ({ key: s.name, ...s }))"
+			v-else
+			:selected="props.automationScripts.map((s) => ({ key: s.dasId ? 'das:' + s.dasId : s.name, ...s }))"
 			:multiple="props.multiple"
-			:list="scripts.map((s) => ({ key: s.name, ...s }))"
+			:list="scripts.map((s) => ({ key: s.dasId ? 'das:' + s.dasId : s.name, ...s }))"
 			@select="onConfirm"
 		>
 			<template #content="{ item: script }">
@@ -33,6 +56,25 @@
 							class="script-icon-fallback me-1"
 						/>
 						<b> {{ script.name }} </b>
+						<!-- 第三方动态自动化脚本（DAS）：标识 + 基本信息/声明权限 tooltip -->
+						<a-tooltip
+							v-if="script.dasManifest"
+							position="top"
+						>
+							<template #content>
+								<div>动态自动化脚本（DAS） · v{{ script.dasManifest.version }}</div>
+								<div v-if="script.dasManifest.author">作者：{{ script.dasManifest.author }}</div>
+								<div v-if="script.dasManifest.description">{{ script.dasManifest.description }}</div>
+								<div>声明权限：{{ dasPermissionLabels(script.dasManifest) }}</div>
+							</template>
+							<a-tag
+								size="small"
+								color="orange"
+								class="ms-1"
+							>
+								第三方
+							</a-tag>
+						</a-tooltip>
 					</div>
 					<span
 						style="font-size: 12px"
@@ -70,15 +112,18 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, computed } from 'vue';
+import { reactive, computed, onMounted, ref } from 'vue';
 import { RawAutomationScript } from './index';
+import { PermissionEngine, type DynamicAsManifest } from '@ocs-desktop/common/web';
 import CommonSelector from '../CommonSelector.vue';
 import { bridge } from '../../utils/bridge';
 import { iconUrl } from '../../utils';
 import { GlobeIcon } from 'lucide-vue-next';
 
 const state = reactive({
-	search: ''
+	search: '',
+	loading: true,
+	error: ''
 });
 
 /** 加载失败的图标地址集合，命中后改用默认地球图标 */
@@ -99,8 +144,32 @@ const emits = defineEmits<{
 	(e: 'confirm', automationScripts: RawAutomationScript[]): void;
 }>();
 
-const RawScripts = await bridge.methods.getRawScripts();
-const scripts = computed<RawAutomationScript[]>(() => RawScripts.filter((s) => s.name.includes(state.search)));
+const rawScripts = ref<RawAutomationScript[]>([]);
+const scripts = computed<RawAutomationScript[]>(() => rawScripts.value.filter((s) => s.name.includes(state.search)));
+
+onMounted(loadRawScripts);
+
+/** 添加第三方程序成功后由父组件调用刷新 */
+defineExpose({ loadRawScripts });
+
+/** DAS 声明权限的展示标签（按风险降序） */
+function dasPermissionLabels(manifest: DynamicAsManifest): string {
+	const labels = PermissionEngine.describe(manifest.grant).map((p) => p.label);
+	return labels.length ? labels.join('、') : '无';
+}
+
+/** 在生命周期内加载数据，保持 setup 同步，避免无 Suspense 时组件不渲染 */
+async function loadRawScripts() {
+	state.loading = true;
+	state.error = '';
+	try {
+		rawScripts.value = (await bridge.methods.getRawScripts()) ?? [];
+	} catch (error) {
+		state.error = error instanceof Error ? error.message : String(error);
+	} finally {
+		state.loading = false;
+	}
+}
 
 /** 最多展示的配置项数量 */
 const MAX_CONFIG_VISIBLE = 2;

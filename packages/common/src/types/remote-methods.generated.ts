@@ -8,6 +8,7 @@
 /// <reference types="node" />
 import type { AxiosRequestConfig } from 'axios';
 import type { AppStore, RawAutomationScript } from '@ocs-desktop/common';
+import '../scripts/dynamic/runner';
 export declare const methods: {
     autoLaunch: () => void;
     get: (url: string, config?: AxiosRequestConfig<any> | undefined) => Promise<any>;
@@ -63,6 +64,7 @@ export declare const methods: {
         hasUpdate: boolean;
         message?: undefined;
     } | {
+        /** 本地 OCR 识别模块是否可用（启动前环境检测：needOCR 的自动化程序依赖） */
         current: string;
         latest: string;
         hasUpdate: boolean;
@@ -107,7 +109,6 @@ export declare const methods: {
     getDisplayEnv: () => Record<string, string>;
     /** HTTP 磁盘缓存统计（网络缓存加速的缓存检测） */
     httpCacheStats: () => {
-        /** 系统自动化程序清单（开发者设置-自动化程序管理展示） */
         count: number;
         bytes: number;
     };
@@ -127,6 +128,11 @@ export declare const methods: {
     clearIconCache: () => void;
     isDirectory: (path: string) => boolean;
     getRawScripts: () => RawAutomationScript[];
+    /** 添加第三方程序（DAS）：弹窗选择文件夹或 .ocspkg/.zip 压缩包 → 校验解析 → 安装入库；取消返回 null */
+    dynamicAsInstall: () => Promise<{
+        manifest: import("@ocs-desktop/common").DynamicAsManifest;
+        overwritten: boolean;
+    } | null>;
     encryptRenderString: (content: string) => string;
     decryptRenderString: (content: string) => string;
     /** 导出数据：用户密码加密（跨机器可移植，scrypt 派生密钥） */
