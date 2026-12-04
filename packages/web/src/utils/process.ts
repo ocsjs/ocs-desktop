@@ -837,37 +837,9 @@ function createRemoteScriptWorker(uid: string) {
 }
 
 /**
- * 渲染端错误与 console 输出转发到浏览器日志面板（XTerm）。
- *
- * 背景：bridge 迁移后异步错误（facade reject / unhandledRejection）只在 DevTools 控制台可见，
- * 日志面板完全看不到，导致「浏览器异常但无任何报错」的排查假象。
- * 转发范围：console.error / console.warn / window.onerror / unhandledrejection。
+ * 日志面板（XTerm）内容约定：仅保留浏览器 worker 运行日志（含 DAS 第三方程序日志）。
+ * 渲染端 Vue 前端日志（[render:warn]/[Vue warn] 等）不再转发到 XTerm——
+ * 此类日志以 DevTools Console 为准（2026-12-04 用户要求：日志区只看浏览器运行与第三方程序启动日志）。
+ * 历史背景：bridge 迁移时曾将 console.error/warn/onerror/unhandledrejection 转发到 XTerm
+ * （forwardRendererErrorsToProcessLog），因混入大量 Vue 警告干扰运行日志而移除。
  */
-(function forwardRendererErrorsToProcessLog() {
-	const stringify = (v: any): string => {
-		if (typeof v === 'string') return v;
-		if (v instanceof Error) return v.stack || v.message;
-		try {
-			return JSON.stringify(v);
-		} catch {
-			return String(v);
-		}
-	};
-	const sink = (level: string, args: any[]) => {
-		const text = `[render:${level}] ${args.map(stringify).join(' ')}`;
-		for (const p of processes) {
-			p.appendExternalLog(text);
-		}
-	};
-	for (const level of ['error', 'warn'] as const) {
-		const orig = console[level].bind(console);
-		console[level] = (...args: any[]) => {
-			orig(...args);
-			try {
-				sink(level, args);
-			} catch {}
-		};
-	}
-	window.addEventListener('unhandledrejection', (e) => sink('unhandledrejection', [e.reason]));
-	window.addEventListener('error', (e) => sink('error', [e.message, e.error]));
-})();

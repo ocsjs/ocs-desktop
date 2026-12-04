@@ -27,10 +27,15 @@ export class XTerm extends Terminal {
 		/** 载入窗口尺寸自适应插件 */
 		this.loadAddon(fitAddon);
 		this.onKey((key) => {
-			const char = key.domEvent.key;
-			/** 复制内容 */
-			if (key.domEvent.ctrlKey && char === 'c') {
-				bridge.webContents.copy();
+			const e = key.domEvent;
+			/** 复制选中内容：xterm 选区不是 DOM 选区，webContents.copy() 取不到文本，
+			 *  必须用 getSelection() 取选中文本后写剪贴板（Ctrl+C / macOS Cmd+C） */
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+				const selection = this.getSelection();
+				if (selection) {
+					bridge.clipboard.writeText(selection);
+				}
+				e.preventDefault();
 			}
 		});
 
