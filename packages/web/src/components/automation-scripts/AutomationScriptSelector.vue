@@ -30,8 +30,8 @@
 			</template>
 		</a-result>
 		<CommonSelector
-			ref="commonSelectorRef"
 			v-else
+			ref="commonSelectorRef"
 			:selected="props.automationScripts.map((s) => ({ key: s.dasId ? 'das:' + s.dasId : s.name, ...s }))"
 			:multiple="props.multiple"
 			:groups="scriptGroups"
