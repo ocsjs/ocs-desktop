@@ -24,6 +24,13 @@ export interface DynamicAsManifest {
 	grant?: Permission[];
 	/** 配置项（与官方脚本 Config 体系同构） */
 	configs?: Record<string, Config>;
+	/**
+	 * 运行方式（缺省 = browser 跟随浏览器运行）：
+	 * - standalone：独立运行（不随浏览器启动执行，仅卡片手动触发；运行时懒启动独立浏览器）
+	 * - browser：跟随浏览器运行（启动流程中与官方自动化程序并行执行）
+	 * - idle：空闲后运行（浏览器初始化完成后再后台执行，不阻塞启动）
+	 */
+	'run-at'?: 'standalone' | 'browser' | 'idle';
 	/** 签名字段位（v1 不强制，为商店时代预留） */
 	signature?: string;
 }
@@ -67,6 +74,11 @@ export function validateManifest(raw: unknown): ManifestValidation {
 				errors.push(`hosts 声明非法: ${String(h)}`);
 			}
 		}
+	}
+
+	// run-at 可选但必须在枚举内（缺省 = browser）
+	if (m['run-at'] !== undefined && !['standalone', 'browser', 'idle'].includes(String(m['run-at']))) {
+		errors.push(`run-at 非法: ${String(m['run-at'])}（可选值 standalone/browser/idle）`);
 	}
 
 	// grant 可选但元素必须合法

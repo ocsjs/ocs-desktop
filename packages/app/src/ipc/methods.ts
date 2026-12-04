@@ -43,9 +43,14 @@ import { sendToRenderer } from './events';
 import { scriptWorkerLaunch, scriptWorkerSend, scriptWorkerKill } from './worker.host';
 import { clearCookieStore } from '../session/cookie-store';
 import { cancelCloseWatchdog } from '../close.watchdog';
-import { installDynamicAsFromUserPick, listInstalledDynamicAs } from '../scripts/dynamic/installer';
+import {
+	installDynamicAsFromUserPick,
+	installDynamicAsFromUrl,
+	listInstalledDynamicAs,
+	uninstallDynamicAs
+} from '../scripts/dynamic/installer';
 // 副作用导入：注册 DAS 运行编排的 worker 消息拦截器与退出钩子（见 runner.ts）
-import '../scripts/dynamic/runner';
+import { runDynamicAsStandalone, killDynamicAsById } from '../scripts/dynamic/runner';
 
 /**
  * 主进程 methods 远程调用实现（RemoteMethods 契约的唯一真相源）。
@@ -226,6 +231,17 @@ export const methods = {
 	},
 	/** 添加第三方程序（DAS）：弹窗选择文件夹或 .ocspkg/.zip 压缩包 → 校验解析 → 安装入库；取消返回 null */
 	dynamicAsInstall: () => installDynamicAsFromUserPick(),
+	/** 添加第三方程序（DAS）网络加载：下载程序包 URL → 校验解析 → 安装入库 */
+	dynamicAsInstallFromUrl: (url: string) => installDynamicAsFromUrl(url),
+	/** DAS 独立运行（run-at=standalone）：卡片手动触发，懒启动独立浏览器执行，返回运行结果。
+	 *  logUid = 卡片所属浏览器 uid（独立运行日志同步进该浏览器 XTerm；未启动时仅 DevTools 可见） */
+	dynamicAsRunStandalone: (dasId: string, configs: Record<string, unknown>, logUid?: string) =>
+		runDynamicAsStandalone(dasId, configs, logUid),
+	/** 卸载第三方程序（DAS）：强杀运行中沙盒 + 删除安装目录；完整性基准与浏览器配置由渲染层清理 */
+	dynamicAsUninstall: (dasId: string): void => {
+		killDynamicAsById(dasId);
+		uninstallDynamicAs(dasId);
+	},
 	encryptRenderString: (content: string) => encryptRenderString(content),
 	decryptRenderString: (content: string) => decryptRenderString(content),
 	/** 导出数据：用户密码加密（跨机器可移植，scrypt 派生密钥） */

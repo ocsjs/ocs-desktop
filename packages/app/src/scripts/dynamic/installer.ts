@@ -11,9 +11,12 @@
 import { app, dialog, BrowserWindow } from 'electron';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import type { DynamicAsManifest } from '@ocs-desktop/common';
 import { digestDirectInput, parsePackage } from './package-parser';
 import { Logger } from '../../logger';
+import { NetUtils } from '../../utils/net';
+import { StoreData, getDecryptedRenderData } from '../../store';
 
 const logger = Logger('das-installer');
 
@@ -62,7 +65,7 @@ function persist(manifest: DynamicAsManifest, code: string, sha256: string, sour
 /** 弹窗选择文件夹或压缩包并安装；用户取消返回 null，解析/校验失败抛错（渲染层展示原因） */
 export async function installDynamicAsFromUserPick(
 	win?: BrowserWindow
-): Promise<{ manifest: DynamicAsManifest; overwritten: boolean } | null> {
+): Promise<{ manifest: DynamicAsManifest; overwritten: boolean; integritySha256: string } | null> {
 	const { canceled, filePaths } = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0], {
 		title: '添加第三方程序（选择脚本文件夹或 .ocspkg/.zip 压缩包）',
 		properties: ['openFile', 'openDirectory'],
@@ -95,7 +98,39 @@ export async function installDynamicAsFromUserPick(
 
 	const overwritten = fs.existsSync(path.join(installDir(manifest.id), 'manifest.json'));
 	persist(manifest, code, sha256, source);
-	return { manifest, overwritten };
+	// 完整性基准统一为「manifest+code 内容哈希」口径（与运行时 readFolderInput 的重算口径一致；
+	// 压缩包通道的 sha256 是整包字节哈希，仅作 meta 留档，不作运行时基准）
+	const integritySha256 = digestDirectInput(manifest, code).sha256;
+	return { manifest, overwritten, integritySha256 };
+}
+
+/** 网络加载安装：下载程序包（.ocspkg/.zip）到临时文件 → 解析校验 → 入库；临时文件用完即删 */
+export async function installDynamicAsFromUrl(
+	url: string
+): Promise<{ manifest: DynamicAsManifest; overwritten: boolean; integritySha256: string }> {
+	const trimmed = url.trim();
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		throw new Error('下载地址不是合法 URL：' + trimmed);
+	}
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+		throw new Error('仅支持 http/https 下载地址');
+	}
+	const tempFile = path.join(os.tmpdir(), `ocs-das-${Date.now()}.ocspkg`);
+	try {
+		logger.info('DAS 网络加载：开始下载', { url: trimmed });
+		await NetUtils.download(trimmed, tempFile);
+		const result = await parsePackage(tempFile);
+		const overwritten = fs.existsSync(path.join(installDir(result.manifest.id), 'manifest.json'));
+		persist(result.manifest, result.code, result.sha256, 'package');
+		logger.info('DAS 网络加载完成', { id: result.manifest.id, url: trimmed });
+		const integritySha256 = digestDirectInput(result.manifest, result.code).sha256;
+		return { manifest: result.manifest, overwritten, integritySha256 };
+	} finally {
+		fs.rmSync(tempFile, { force: true });
+	}
 }
 
 /** 列出全部已安装 DAS（损坏/非法目录跳过并留痕，不阻塞其余程序） */
@@ -117,6 +152,16 @@ export function listInstalledDynamicAs(): DynamicAsManifest[] {
 	return result;
 }
 
+/** 卸载：删除安装目录（运行中沙盒由调用方先行强杀；完整性基准与浏览器配置由渲染层清理） */
+export function uninstallDynamicAs(id: string): void {
+	// 防路径穿越（与 loadInstalledDynamicAs 同规则）
+	if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(id)) {
+		throw new Error(`非法 DAS id：${id}`);
+	}
+	fs.rmSync(installDir(id), { recursive: true, force: true });
+	logger.info('DAS 已卸载', { id });
+}
+
 /** 运行时按 id 加载安装目录内的代码与清单（不信任外部传入副本） */
 export function loadInstalledDynamicAs(id: string): { manifest: DynamicAsManifest; code: string } {
 	// 防路径穿越：id 形态与 manifest 校验同规则（小写字母/数字/短横线）
@@ -127,6 +172,18 @@ export function loadInstalledDynamicAs(id: string): { manifest: DynamicAsManifes
 	if (!fs.existsSync(path.join(dir, 'manifest.json'))) {
 		throw new Error(`第三方程序未安装或已被移除：${id}`);
 	}
-	const { manifest, code } = readFolderInput(dir);
+	const { manifest, code, sha256 } = readFolderInput(dir);
+
+	// 运行时完整性自检：与安装时登记在加密 store（render 子树，AES-256-GCM 信封加密）的基准比对。
+	// 防护边界：防磁盘损坏/防纯文件篡改；同用户恶意进程可调 DPAPI 取主密钥伪造基准，
+	// 不在防护范围（与内置拓展 asar 外防护同级，恶意软件本可直接驱动浏览器，见 handoff 讨论）。
+	const baseline = getDecryptedRenderData(StoreData.get().render)?.dynamicAs?.[id];
+	if (!baseline?.sha256) {
+		throw new Error(`第三方程序「${manifest.name}」（${id}）缺少完整性基准，请重新安装一次以建立基准`);
+	}
+	if (baseline.sha256 !== sha256) {
+		logger.warn('DAS 完整性校验失败', { id, expected: baseline.sha256, actual: sha256 });
+		throw new Error(`第三方程序「${manifest.name}」（${id}）文件与安装时不一致（疑似被篡改或损坏），已拒绝运行，请重新安装`);
+	}
 	return { manifest, code };
 }

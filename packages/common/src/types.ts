@@ -330,6 +330,8 @@ export interface IpcEventMap {
 	quit: [];
 	/** ScriptWorker 子进程事件转发（主进程托管 utilityProcess → 渲染进程，按 uid 过滤） */
 	'script-worker': [payload: ScriptWorkerEventPayload];
+	/** DAS 独立运行（run-at=standalone）日志：主进程沙盒运行编排 → 渲染层（卡片手动运行的调试输出） */
+	'das-standalone-log': [dasId: string, level: 'log' | 'warn' | 'error', text: string];
 }
 
 /** 类型化事件订阅（主进程 → 渲染进程），返回取消订阅函数 */

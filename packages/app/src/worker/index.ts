@@ -33,7 +33,14 @@ import { getBrowserMajorVersion, getExtensionPaths } from '../utils/browser';
 
 const { bgRedBright, bgBlueBright, bgYellowBright, bgGray } = new Chalk({ level: 2 });
 
-type AS = { name: string; configs: Record<string, Config>; /** DAS 第三方程序标识（存在即走沙盒执行分支） */ dasId?: string };
+type AS = {
+	name: string;
+	configs: Record<string, Config>;
+	/** DAS 第三方程序标识（存在即走沙盒执行分支） */
+	dasId?: string;
+	/** DAS 清单副本（run-at 运行方式分流用；权限门控以安装目录 manifest 为准） */
+	dasManifest?: DynamicAsManifest;
+};
 
 type BrowserInfo = { name: string; notes: string; tags: { color: string; name: string }[] };
 
@@ -477,19 +484,39 @@ export class ScriptWorker implements ScriptWorkerContract {
 
 	/**
 	 * DAS：主进程经端口转发调用（dasAttach）。
-	 * 在已启动的业务浏览器上新开页面并挂载 RPC Host（权限检查点），
-	 * 页面能力经权限门控暴露给沙盒进程（浏览器可执行路径等业务参数无需在此解析——浏览器已在运行）。
+	 * 业务运行：在已启动的业务浏览器上新开页面并挂载 RPC Host（权限检查点）。
+	 * 独立运行（opts.standalone）：无业务浏览器时懒启动独立浏览器（与业务隔离的 headful chromium，
+	 * executablePath 由主进程解析传入——worker 纯 Node 无 electron app，不可自行解析，见坑 5 通则）。
 	 */
-	async dasAttach(port: unknown, manifest: DynamicAsManifest, runId: string): Promise<void> {
-		console.log(`[das:${manifest.id}] 收到 dasAttach，挂载 RPC Host（runId=${runId}）`);
+	async dasAttach(
+		port: unknown,
+		manifest: DynamicAsManifest,
+		runId: string,
+		opts?: { standalone?: boolean; executablePath?: string }
+	): Promise<void> {
+		console.log(`[das:${manifest.id}] 收到 dasAttach，挂载 RPC Host（runId=${runId}，standalone=${String(!!opts?.standalone)}）`);
 		try {
-			if (!this.browser) {
-				throw new Error('浏览器尚未启动或已关闭');
+			if (opts?.standalone && !this.standaloneBrowser) {
+				console.log(`[das:${manifest.id}] 懒启动独立运行浏览器...`);
+				this.standaloneBrowser = await chromium.launch({
+					headless: false,
+					executablePath: opts.executablePath
+				});
+				console.log(`[das:${manifest.id}] 独立运行浏览器已启动`);
 			}
-			const page = await this.browser.newPage();
+			let page: Page;
+			if (opts?.standalone) {
+				// Browser.newPage 自动创建默认 context（chromium.launch 的 contexts() 初始为空，不可取 contexts()[0]）
+				page = await this.standaloneBrowser!.newPage();
+			} else {
+				if (!this.browser) {
+					throw new Error('浏览器尚未启动或已关闭');
+				}
+				page = await this.browser.newPage();
+			}
 			attachDynamicAsRuntimeHost(transportFromNodePort(port as never), {
 				page,
-				context: this.browser,
+				context: page.context(),
 				manifest,
 				logger: (level, msg, meta) => console.log(`[das:${manifest.id}:${level}]`, msg, meta ? JSON.stringify(meta) : '')
 			});
@@ -501,6 +528,9 @@ export class ScriptWorker implements ScriptWorkerContract {
 			sendToParent({ event: 'das-attach-error', args: [runId, error] });
 		}
 	}
+
+	/** DAS 独立运行浏览器（懒启动，与业务浏览器隔离；仅 standalone worker 使用） */
+	private standaloneBrowser?: import('playwright-core').Browser;
 
 	/** DAS：主进程运行结果回传（runner.finish → dasRunResult），解除 runDynamicAs 的等待 */
 	dasRunResult(runId: string, result: { ok: boolean; error?: string }): void {
@@ -531,6 +561,11 @@ export class ScriptWorker implements ScriptWorkerContract {
 		try {
 			await this.stopScreencastInternal();
 		} catch {}
+		// DAS 独立运行浏览器一并回收
+		try {
+			await this.standaloneBrowser?.close();
+		} catch {}
+		this.standaloneBrowser = undefined;
 		try {
 			await this.browser?.close();
 		} catch {}
@@ -1353,6 +1388,16 @@ export async function launchBrowser({
 									ocrManual: !!(store as any)?.render?.setting?.browser?.ocrManual
 								});
 								await step(['浏览器初始化完成。'], { loading: false });
+								// 空闲段：run-at=idle 的 DAS 在初始化完成后后台执行（不阻塞启动，失败仅记录）
+								runAutomationScripts({
+									browser,
+									automationScripts,
+									serverPort,
+									step,
+									uid,
+									ocrManual: !!(store as any)?.render?.setting?.browser?.ocrManual,
+									mode: 'idle'
+								}).catch((err) => console.warn('空闲段自动化程序执行中断：', String(err)));
 							} catch (err) {
 								// 后台任务异常（如浏览器被用户提前关闭）：仅记录，不再中断启动流程
 								console.warn('后台初始化任务中断：', err instanceof Error ? err.message : String(err));
@@ -1488,6 +1533,9 @@ async function runDynamicAs(opts: { ps: AS; configs: Record<string, unknown> }):
 
 /**
  * 运行自动化程序
+ * @param opts.mode follow = 启动流程段（官方程序 + run-at=browser 的 DAS）；
+ *                  idle = 空闲段（仅 run-at=idle 的 DAS，初始化完成后后台执行）；
+ *                  run-at=standalone 的 DAS 永不自动执行（仅卡片手动触发）
  */
 async function runAutomationScripts(opts: {
 	browser: BrowserContext;
@@ -1497,8 +1545,17 @@ async function runAutomationScripts(opts: {
 	uid: string;
 	/** OCR 手动模式（未安装识别模块时不报错，改为提示人工干预） */
 	ocrManual: boolean;
+	/** 执行段（缺省 follow） */
+	mode?: 'follow' | 'idle';
 }) {
 	const { automationScripts, browser, serverPort, step, uid, ocrManual } = opts;
+	const mode = opts.mode ?? 'follow';
+	// 按运行方式分流：官方程序仅 follow 段执行；DAS 按 manifest 的 run-at 过滤
+	const pending = automationScripts.filter((ps) => {
+		if (!ps.dasId) return mode === 'follow';
+		const runAt = ps.dasManifest?.['run-at'] ?? 'browser';
+		return mode === 'idle' ? runAt === 'idle' : runAt === 'browser';
+	});
 	// 人工干预提示节流（15s）：验证码重试循环可能高频触发
 	let lastManualNotice = 0;
 	const onManualCaptcha = () => {
@@ -1508,7 +1565,8 @@ async function runAutomationScripts(opts: {
 		send('ocr-manual-captcha', uid);
 	};
 
-	if (automationScripts.length) {
+	if (pending.length) {
+		await step(`正在执行自动化程序 - ${pending.map((ps) => ps.name).join('、')} ...`);
 		await step(`正在执行自动化程序 - ${automationScripts.map((ps) => ps.name).join('、')} ...`);
 
 		// 多平台脚本互不依赖，并行执行（各开各的 page），弱网下整体耗时从「串行累加」降为「最慢单个」；
@@ -1516,7 +1574,7 @@ async function runAutomationScripts(opts: {
 		// 超时关闭其页面终止后续操作，避免单脚本挂起拖垮整体初始化
 		const DEFAULT_SCRIPT_TIMEOUT = 60 * 1000;
 		await Promise.allSettled(
-			automationScripts.map(async (ps) => {
+			pending.map(async (ps) => {
 				let configs = transformScriptConfigToRaw(ps.configs);
 
 				// 优先匹配合并后的脚本名；未命中时兼容合并前的旧配置名（迁移补全登录方式）

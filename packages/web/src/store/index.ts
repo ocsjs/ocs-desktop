@@ -13,6 +13,11 @@ export type WebStore = {
 	scripts: StoreUserScript[];
 	notifies: any[];
 
+	/** DAS 完整性基准（安装时登记，运行时主进程自检用）：dasId → manifest+code 内容哈希。
+	 *  随 render 子树走 AES-256-GCM 信封加密落盘，防护边界 = 防损坏/防纯文件篡改
+	 *  （同用户恶意进程可调 DPAPI 取密钥，不在防护范围——与内置拓展 asar 外防护同级） */
+	dynamicAs: Record<string, { sha256: string; installedAt: number }>;
+
 	browser: {
 		currentFolderUid: string;
 		currentBrowserUid: string;
@@ -156,6 +161,7 @@ export type WebStore = {
 export const DEFAULT_RENDER = {
 	scripts: [],
 	notifies: [],
+	dynamicAs: {} as WebStore['dynamicAs'],
 	browser: {
 		currentFolderUid: '',
 		currentBrowserUid: '',

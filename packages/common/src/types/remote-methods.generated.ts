@@ -8,7 +8,6 @@
 /// <reference types="node" />
 import type { AxiosRequestConfig } from 'axios';
 import type { AppStore, RawAutomationScript } from '@ocs-desktop/common';
-import '../scripts/dynamic/runner';
 export declare const methods: {
     autoLaunch: () => void;
     get: (url: string, config?: AxiosRequestConfig<any> | undefined) => Promise<any>;
@@ -64,7 +63,6 @@ export declare const methods: {
         hasUpdate: boolean;
         message?: undefined;
     } | {
-        /** 本地 OCR 识别模块是否可用（启动前环境检测：needOCR 的自动化程序依赖） */
         current: string;
         latest: string;
         hasUpdate: boolean;
@@ -132,7 +130,22 @@ export declare const methods: {
     dynamicAsInstall: () => Promise<{
         manifest: import("@ocs-desktop/common").DynamicAsManifest;
         overwritten: boolean;
+        integritySha256: string;
     } | null>;
+    /** 添加第三方程序（DAS）网络加载：下载程序包 URL → 校验解析 → 安装入库 */
+    dynamicAsInstallFromUrl: (url: string) => Promise<{
+        manifest: import("@ocs-desktop/common").DynamicAsManifest;
+        overwritten: boolean;
+        integritySha256: string;
+    }>;
+    /** DAS 独立运行（run-at=standalone）：卡片手动触发，懒启动独立浏览器执行，返回运行结果。
+     *  logUid = 卡片所属浏览器 uid（独立运行日志同步进该浏览器 XTerm；未启动时仅 DevTools 可见） */
+    dynamicAsRunStandalone: (dasId: string, configs: Record<string, unknown>, logUid?: string) => Promise<{
+        ok: boolean;
+        error?: string | undefined;
+    }>;
+    /** 卸载第三方程序（DAS）：强杀运行中沙盒 + 删除安装目录；完整性基准与浏览器配置由渲染层清理 */
+    dynamicAsUninstall: (dasId: string) => void;
     encryptRenderString: (content: string) => string;
     decryptRenderString: (content: string) => string;
     /** 导出数据：用户密码加密（跨机器可移植，scrypt 派生密钥） */

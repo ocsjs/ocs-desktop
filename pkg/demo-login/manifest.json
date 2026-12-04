@@ -8,6 +8,7 @@
 	"icon": "https://example.com/favicon.ico",
 	"hosts": ["example.com", "*.example.com"],
 	"grant": ["page:read", "page:write"],
+	"run-at": "standalone",
 	"configs": {
 		"loginUrl": {
 			"label": "目标地址",
