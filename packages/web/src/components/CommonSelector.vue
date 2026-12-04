@@ -1,42 +1,90 @@
 <template>
 	<div>
-		<template v-if="props.list.length === 0">
+		<template v-if="flatList.length === 0">
 			<a-empty :description="emptyText" />
 		</template>
 		<template v-else>
-			<template
-				v-for="(item, index) of props.list.slice((state.page - 1) * state.pageSize, state.page * state.pageSize)"
-				:key="index"
-			>
-				<div class="d-flex gap-2">
-					<a-checkbox
-						:model-value="isSelected(item)"
-						@click.stop="select(item)"
-					></a-checkbox>
+			<!-- 分组模式：组标题 + 组内条目（条目较少，不分页） -->
+			<template v-if="props.groups">
+				<template
+					v-for="group of props.groups"
+					:key="group.title"
+				>
 					<div
-						style="flex: 1 1 auto"
-						class="item"
-						:class="{
-							selected: isSelected(item)
-						}"
-						@click="select(item)"
+						v-if="group.items.length"
+						class="group-header"
 					>
-						<div class="item-content">
-							<slot
-								name="content"
-								:item="item"
+						{{ group.title }}
+					</div>
+					<template
+						v-for="item of group.items"
+						:key="item.key"
+					>
+						<div class="d-flex gap-2">
+							<a-checkbox
+								:model-value="isSelected(item)"
+								@click.stop="select(item)"
+							></a-checkbox>
+							<div
+								style="flex: 1 1 auto"
+								class="item"
+								:class="{
+									selected: isSelected(item)
+								}"
+								@click="select(item)"
 							>
-								{{ item.key }}
-							</slot>
+								<div class="item-content">
+									<slot
+										name="content"
+										:item="item"
+									>
+										{{ item.key }}
+									</slot>
+								</div>
+							</div>
+						</div>
+					</template>
+				</template>
+			</template>
+			<!-- 扁平模式：原分页逻辑 -->
+			<template v-else>
+				<template
+					v-for="(item, index) of props.list.slice((state.page - 1) * state.pageSize, state.page * state.pageSize)"
+					:key="index"
+				>
+					<div class="d-flex gap-2">
+						<a-checkbox
+							:model-value="isSelected(item)"
+							@click.stop="select(item)"
+						></a-checkbox>
+						<div
+							style="flex: 1 1 auto"
+							class="item"
+							:class="{
+								selected: isSelected(item)
+							}"
+							@click="select(item)"
+						>
+							<div class="item-content">
+								<slot
+									name="content"
+									:item="item"
+								>
+									{{ item.key }}
+								</slot>
+							</div>
 						</div>
 					</div>
-				</div>
+				</template>
 			</template>
 
 			<div class="selector-footer">
-				<div class="d-flex justify-content-center">
+				<div
+					v-if="!props.groups"
+					class="d-flex justify-content-center"
+				>
 					<a-pagination
-						:total="props.list.length"
+						:total="flatList.length"
 						:show-size-changer="false"
 						:show-quick-jumper="true"
 						:show-total="true"
@@ -83,12 +131,14 @@
 </template>
 
 <script setup lang="ts" generic="Item extends {key: string}  ">
-import { Ref, ref, reactive } from 'vue';
+import { Ref, ref, reactive, computed } from 'vue';
 import { Trash2Icon } from 'lucide-vue-next';
 
 const props = withDefaults(
 	defineProps<{
-		list: Item[];
+		list?: Item[];
+		/** 可选分组展示（内置/第三方等分类）：空组自动隐藏；不传时行为与原扁平列表一致 */
+		groups?: { title: string; items: Item[] }[];
 		selected?: Item[];
 		onSelect?: (items: Item[]) => void;
 		multiple?: boolean;
@@ -97,6 +147,8 @@ const props = withDefaults(
 		removeAllText?: string;
 	}>(),
 	{
+		list: () => [],
+		groups: undefined,
 		selected: () => [],
 		onSelect: () => {},
 		multiple: false,
@@ -105,6 +157,9 @@ const props = withDefaults(
 		removeAllText: '移除全部已选'
 	}
 );
+
+/** 扁平条目（空态判断与分页计数用；分组模式=各组条目拼接） */
+const flatList = computed(() => (props.groups ? props.groups.flatMap((g) => g.items) : props.list));
 
 const selected = ref<Item[]>([...props.selected]) as Ref<Item[]>;
 
@@ -137,9 +192,16 @@ function removeAll() {
 	selected.value = [];
 }
 
+/** 按 key 剔除选中项（如条目被卸载后清理选中态，保持弹窗打开且不残留已删条目） */
+function removeSelected(key: string) {
+	selected.value = selected.value.filter((i) => i.key !== key);
+}
+defineExpose({ removeSelected });
+
 function isSelected(item: Item) {
 	return selected.value.find((i) => i.key === item.key) !== undefined;
 }
+
 </script>
 
 <style scoped lang="less">
@@ -151,6 +213,13 @@ function isSelected(item: Item) {
 	margin-top: 8px;
 	padding-top: 8px;
 	border-top: 1px solid var(--color-fill-2);
+}
+
+.group-header {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--theme-text-color-secondary);
+	margin: 10px 0 4px 2px;
 }
 
 .item {

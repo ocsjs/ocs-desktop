@@ -59,22 +59,57 @@
 				</div>
 			</template>
 			<template #extra>
-				<a-button
-					size="mini"
-					type="outline"
-					status="danger"
-					@click="remove(index)"
+				<a-space>
+					<!-- run-at=standalone：独立运行（不随浏览器启动执行，仅手动触发） -->
+					<a-tooltip
+						v-if="script.dasManifest?.['run-at'] === 'standalone'"
+						content="独立运行（懒启动独立浏览器执行，日志输出至 DevTools Console）"
+					>
+						<a-button
+							size="mini"
+							type="outline"
+							:loading="runningDas.has(script.dasId!)"
+							@click="runStandalone(script)"
+						>
+							<template #icon>
+								<PlayIcon />
+							</template>
+						</a-button>
+					</a-tooltip>
+					<!-- 手动添加的自动化程序（内置/第三方）删除前统一二次确认 -->
+					<a-popconfirm
+					ok-text="删除"
+					cancel-text="取消"
+					@ok="remove(index)"
 				>
-					<template #icon>
-						<XIcon />
+					<template #content>
+						确定删除自动化程序「{{ script.name }}」吗？ <br />删除后启动浏览器将不再运行该程序。
 					</template>
-				</a-button>
+
+					<a-button
+						size="mini"
+						type="outline"
+						status="danger"
+					>
+						<template #icon>
+							<XIcon />
+						</template>
+					</a-button>
+				</a-popconfirm>
+				</a-space>
 			</template>
 			<!-- DAS 第三方程序：基本信息与声明权限（配置项之前展示） -->
 			<div
 				v-if="script.dasManifest"
 				class="das-meta"
 			>
+				<a-tag
+					size="small"
+					color="arcoblue"
+					:title="runAtDescription(script.dasManifest['run-at'])"
+				>
+					{{ runAtLabel(script.dasManifest['run-at']) }}
+				</a-tag>
 				<span>v{{ script.dasManifest.version }}</span>
 				<span v-if="script.dasManifest.author">作者：{{ script.dasManifest.author }}</span>
 				<a-tag
@@ -208,15 +243,20 @@
 </template>
 
 <script setup lang="ts">
-import { reactive } from 'vue';
+import { reactive, onUnmounted } from 'vue';
 import { RawAutomationScript } from './index';
 import type { Config, DynamicAsManifest } from '@ocs-desktop/common/web';
 import { normalizeUrl, validateConfigValue, PermissionEngine } from '@ocs-desktop/common/web';
 import { iconUrl } from '../../utils';
-import { GlobeIcon, XIcon, LinkIcon, CircleAlertIcon, CogIcon, LockIcon } from 'lucide-vue-next';
+import { GlobeIcon, XIcon, LinkIcon, CircleAlertIcon, CogIcon, LockIcon, PlayIcon } from 'lucide-vue-next';
+import { bridge } from '../../utils/bridge';
+import { onRendererEvent } from '../../utils/ipc';
+import { Message } from '@arco-design/web-vue';
 
 const props = defineProps<{
 	automationScripts: RawAutomationScript[];
+	/** 卡片所属浏览器 uid（独立运行日志同步进该浏览器 XTerm 用） */
+	browserUid?: string;
 }>();
 
 const emits = defineEmits<{
@@ -230,6 +270,50 @@ const failedIcons = reactive(new Set<string>());
 function dasPermissions(manifest: DynamicAsManifest) {
 	return PermissionEngine.describe(manifest.grant);
 }
+
+/** run-at 运行方式展示 */
+function runAtLabel(runAt?: DynamicAsManifest['run-at']): string {
+	return runAt === 'standalone' ? '独立运行' : runAt === 'idle' ? '空闲后运行' : '跟随浏览器运行';
+}
+function runAtDescription(runAt?: DynamicAsManifest['run-at']): string {
+	return runAt === 'standalone'
+		? '不随浏览器启动执行，仅点击卡片运行按钮手动触发（懒启动独立浏览器）'
+		: runAt === 'idle'
+			? '浏览器初始化完成后在后台执行，不阻塞启动流程'
+			: '浏览器启动流程中与官方自动化程序并行执行';
+}
+
+/** 独立运行中的 DAS（dasId 集合，防重复触发） */
+const runningDas = reactive(new Set<string>());
+
+/** 独立运行（run-at=standalone）：当前卡片配置值 → 主进程沙盒执行（懒启动独立浏览器） */
+async function runStandalone(script: RawAutomationScript) {
+	const dasId = script.dasId;
+	if (!dasId || runningDas.has(dasId)) return;
+	runningDas.add(dasId);
+	Message.info(`开始独立运行「${script.name}」，日志同步输出到浏览器日志区（浏览器已启动时）与 DevTools Console（F12）`);
+	try {
+		const configs = Object.fromEntries(
+			Object.entries(script.configs || {}).map(([key, cfg]) => [key, (cfg as Config).value])
+		);
+		const result = await bridge.methods.dynamicAsRunStandalone(dasId, configs, props.browserUid);
+		if (result.ok) {
+			Message.success(`「${script.name}」运行完成 ✓`);
+		} else {
+			Message.error(`「${script.name}」运行失败：${result.error || '未知错误'}`);
+		}
+	} catch (e) {
+		Message.error('独立运行失败：' + (e instanceof Error ? e.message : String(e)));
+	} finally {
+		runningDas.delete(dasId);
+	}
+}
+
+// 独立运行日志 → DevTools Console（F12 查看，调试输出）
+const offDasLog = onRendererEvent('das-standalone-log', (dasId, level, text) => {
+	console[level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'log'](`[das:${dasId}]`, text);
+});
+onUnmounted(() => offDasLog());
 
 /** 格式错误提示：key = `${脚本索引}-${配置项key}` */
 const errors = reactive<Record<string, string | undefined>>({});

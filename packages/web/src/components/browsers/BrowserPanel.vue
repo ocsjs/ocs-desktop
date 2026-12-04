@@ -86,7 +86,10 @@
 				</UsageAlertCollapse>
 
 				<div class="mt-2">
-					<AutomationScripts v-model:automation-scripts="instance.automationScripts"></AutomationScripts>
+					<AutomationScripts
+						v-model:automation-scripts="instance.automationScripts"
+						:browser-uid="instance.uid"
+					></AutomationScripts>
 				</div>
 			</div>
 		</a-card>
@@ -260,9 +263,57 @@
 				"
 			>
 				<template #actions>
-					<a-button @click="addThirdPartyScript"> <PlusIcon /> 添加第三方程序 </a-button>
+					<!-- 更多操作：鼠标移入展开（添加第三方自动化程序） -->
+					<a-dropdown
+						trigger="hover"
+						@select="onDasMoreSelect"
+					>
+						<a-button> ... 更多 </a-button>
+						<template #content>
+							<a-doption value="add-das">添加第三方自动化程序</a-doption>
+						</template>
+					</a-dropdown>
 				</template>
 			</AutomationScriptSelector>
+		</a-modal>
+
+		<!-- 添加第三方自动化程序：加载来源选择（本地压缩包/文件夹 或 网络加载） -->
+		<a-modal
+			v-model:visible="state.showDasSourceModal"
+			title="添加第三方自动化程序"
+			unmount-on-close
+			:ok-loading="state.dasInstalling"
+			:ok-text="state.dasSource === 'local' ? '选择并安装' : '下载并安装'"
+			:ok-button-props="{ disabled: state.dasSource === 'remote' && !state.dasRemoteUrl.trim() }"
+			@ok="installThirdPartyScript"
+		>
+			<a-space
+				direction="vertical"
+				fill
+			>
+				<a-radio-group
+					v-model="state.dasSource"
+					type="button"
+				>
+					<a-radio value="local">本地压缩包 / 文件夹</a-radio>
+					<a-radio value="remote">网络加载</a-radio>
+				</a-radio-group>
+				<div
+					v-if="state.dasSource === 'local'"
+					class="das-source-desc"
+				>
+					选择本地 .ocspkg / .zip 压缩包，或含 manifest.json + code.js 的脚本文件夹。解析校验通过后安装到本机。
+				</div>
+				<template v-else>
+					<a-input
+						v-model="state.dasRemoteUrl"
+						placeholder="输入程序包下载地址（http/https，.ocspkg/.zip）"
+						allow-clear
+						@press-enter="installThirdPartyScript"
+					/>
+					<div class="das-source-desc">从网络地址下载程序包，解析校验通过后安装到本机。</div>
+				</template>
+			</a-space>
 		</a-modal>
 	</div>
 </template>
@@ -301,7 +352,12 @@ const instance = Browser.from(props.browser.uid);
 const state = reactive({
 	showCode: false,
 	showAutomationScriptSelector: false,
-	cachePathExists: false
+	cachePathExists: false,
+	/** 添加第三方自动化程序：来源选择弹窗与安装状态 */
+	showDasSourceModal: false,
+	dasSource: 'local' as 'local' | 'remote',
+	dasRemoteUrl: '',
+	dasInstalling: false
 });
 
 /** 展示的备注：用户备注优先，为空时由自动化程序信息构建（敏感信息已掩码） */
@@ -317,12 +373,34 @@ defineExpose({
 /** 选择器实例（添加第三方程序后刷新列表用） */
 const selectorRef = ref<InstanceType<typeof AutomationScriptSelector>>();
 
-/** 添加第三方程序（DAS）：选择文件夹/压缩包 → 主进程校验解析入库 → 刷新选择器列表 */
-async function addThirdPartyScript() {
+/** 更多菜单（hover 展开）：添加第三方自动化程序 → 打开来源选择弹窗 */
+function onDasMoreSelect(value: string | number | Record<string, any> | undefined) {
+	if (value === 'add-das') {
+		state.showDasSourceModal = true;
+	}
+}
+
+/**
+ * 添加第三方自动化程序（DAS）：本地压缩包/文件夹 或 网络加载 → 主进程校验解析入库 → 刷新选择器列表。
+ * 返回 false 阻止来源弹窗自动关闭（用户取消文件选择/安装失败时保留现场，便于修正后重试）。
+ */
+async function installThirdPartyScript(): Promise<boolean> {
+	state.dasInstalling = true;
 	try {
-		const result = await bridge.methods.dynamicAsInstall();
-		if (!result) return;
-		const { manifest, overwritten } = result;
+		const result =
+			state.dasSource === 'local'
+				? await bridge.methods.dynamicAsInstall()
+				: await bridge.methods.dynamicAsInstallFromUrl(state.dasRemoteUrl.trim());
+		// 本地选择被取消：不提示、不关闭弹窗
+		if (!result) return false;
+		const { manifest, overwritten, integritySha256 } = result;
+		// 登记完整性基准（随 render 子树加密落盘，运行时主进程自检）；
+		// 主动保存一次：确保随后启动浏览器时主进程立即可读（不等自动保存的防抖窗口）
+		store.render.dynamicAs[manifest.id] = { sha256: integritySha256, installedAt: Date.now() };
+		await bridge.methods.saveStore(
+			JSON.stringify(store),
+			store.render.setting.dev?.dataEncryption !== false && (await bridge.methods.isEncryptionAvailable())
+		);
 		const permissions = PermissionEngine.describe(manifest.grant)
 			.map((p) => p.label)
 			.join('、');
@@ -330,9 +408,15 @@ async function addThirdPartyScript() {
 			content: `已${overwritten ? '更新' : '添加'}第三方程序「${manifest.name}」（v${manifest.version}），声明权限：${permissions || '无'}`,
 			duration: 5000
 		});
+		state.showDasSourceModal = false;
+		state.dasRemoteUrl = '';
 		await selectorRef.value?.loadRawScripts();
+		return true;
 	} catch (e) {
 		Message.error('添加第三方程序失败：' + (e instanceof Error ? e.message : String(e)));
+		return false;
+	} finally {
+		state.dasInstalling = false;
 	}
 }
 
@@ -444,6 +528,12 @@ async function open(p: string) {
 </script>
 
 <style scoped lang="less">
+.das-source-desc {
+	font-size: 12px;
+	color: var(--theme-text-color-secondary);
+	line-height: 1.6;
+}
+
 .profile {
 	:deep(.arco-descriptions-item-label) {
 		white-space: nowrap;
