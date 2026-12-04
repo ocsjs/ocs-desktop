@@ -98,10 +98,7 @@ export function launchDynamicAsSandbox(opts: SandboxLaunchOptions): SandboxRunHa
 		child.on('message', (msg: { type?: string; ok?: boolean; error?: string; level?: string; args?: unknown[] }) => {
 			if (msg?.type === 'sandbox-result') {
 				logger.info('沙盒结果回传', { id: opts.manifest.id, ok: !!msg.ok, error: msg.error });
-				opts.onLog?.(
-					'log',
-					`[das] 沙盒结果已回传（ok=${String(!!msg.ok)}${msg.error ? '，error=' + msg.error : ''}）`
-				);
+				opts.onLog?.('log', `[das] 沙盒结果已回传（ok=${String(!!msg.ok)}${msg.error ? '，error=' + msg.error : ''}）`);
 				finish({ ok: !!msg.ok, error: msg.error });
 			} else if (msg?.type === 'sandbox-log') {
 				const text = (msg.args || []).join(' ');

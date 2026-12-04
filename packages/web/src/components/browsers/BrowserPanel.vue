@@ -405,7 +405,9 @@ async function installThirdPartyScript(): Promise<boolean> {
 			.map((p) => p.label)
 			.join('、');
 		Message.success({
-			content: `已${overwritten ? '更新' : '添加'}第三方程序「${manifest.name}」（v${manifest.version}），声明权限：${permissions || '无'}`,
+			content: `已${overwritten ? '更新' : '添加'}第三方程序「${manifest.name}」（v${manifest.version}），声明权限：${
+				permissions || '无'
+			}`,
 			duration: 5000
 		});
 		state.showDasSourceModal = false;

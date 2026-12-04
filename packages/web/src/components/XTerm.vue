@@ -86,7 +86,10 @@ function bindProcess(p?: Process) {
 }
 
 // 进程实例响应式换绑：未运行 → 启动（undefined → 实例）、重启（旧实例 → 新实例）
-watch(() => Process.from(props.uid), (p) => bindProcess(p));
+watch(
+	() => Process.from(props.uid),
+	(p) => bindProcess(p)
+);
 
 function openXTerm() {
 	/** 绑定元素 */

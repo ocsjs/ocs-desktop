@@ -183,7 +183,9 @@ export function loadInstalledDynamicAs(id: string): { manifest: DynamicAsManifes
 	}
 	if (baseline.sha256 !== sha256) {
 		logger.warn('DAS 完整性校验失败', { id, expected: baseline.sha256, actual: sha256 });
-		throw new Error(`第三方程序「${manifest.name}」（${id}）文件与安装时不一致（疑似被篡改或损坏），已拒绝运行，请重新安装`);
+		throw new Error(
+			`第三方程序「${manifest.name}」（${id}）文件与安装时不一致（疑似被篡改或损坏），已拒绝运行，请重新安装`
+		);
 	}
 	return { manifest, code };
 }

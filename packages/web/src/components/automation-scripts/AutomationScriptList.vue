@@ -78,24 +78,24 @@
 					</a-tooltip>
 					<!-- 手动添加的自动化程序（内置/第三方）删除前统一二次确认 -->
 					<a-popconfirm
-					ok-text="删除"
-					cancel-text="取消"
-					@ok="remove(index)"
-				>
-					<template #content>
-						确定删除自动化程序「{{ script.name }}」吗？ <br />删除后启动浏览器将不再运行该程序。
-					</template>
-
-					<a-button
-						size="mini"
-						type="outline"
-						status="danger"
+						ok-text="删除"
+						cancel-text="取消"
+						@ok="remove(index)"
 					>
-						<template #icon>
-							<XIcon />
+						<template #content>
+							确定删除自动化程序「{{ script.name }}」吗？ <br />删除后启动浏览器将不再运行该程序。
 						</template>
-					</a-button>
-				</a-popconfirm>
+
+						<a-button
+							size="mini"
+							type="outline"
+							status="danger"
+						>
+							<template #icon>
+								<XIcon />
+							</template>
+						</a-button>
+					</a-popconfirm>
 				</a-space>
 			</template>
 			<!-- DAS 第三方程序：基本信息与声明权限（配置项之前展示） -->
@@ -279,8 +279,8 @@ function runAtDescription(runAt?: DynamicAsManifest['run-at']): string {
 	return runAt === 'standalone'
 		? '不随浏览器启动执行，仅点击卡片运行按钮手动触发（懒启动独立浏览器）'
 		: runAt === 'idle'
-			? '浏览器初始化完成后在后台执行，不阻塞启动流程'
-			: '浏览器启动流程中与官方自动化程序并行执行';
+		? '浏览器初始化完成后在后台执行，不阻塞启动流程'
+		: '浏览器启动流程中与官方自动化程序并行执行';
 }
 
 /** 独立运行中的 DAS（dasId 集合，防重复触发） */
@@ -291,7 +291,9 @@ async function runStandalone(script: RawAutomationScript) {
 	const dasId = script.dasId;
 	if (!dasId || runningDas.has(dasId)) return;
 	runningDas.add(dasId);
-	Message.info(`开始独立运行「${script.name}」，日志同步输出到浏览器日志区（浏览器已启动时）与 DevTools Console（F12）`);
+	Message.info(
+		`开始独立运行「${script.name}」，日志同步输出到浏览器日志区（浏览器已启动时）与 DevTools Console（F12）`
+	);
 	try {
 		const configs = Object.fromEntries(
 			Object.entries(script.configs || {}).map(([key, cfg]) => [key, (cfg as Config).value])

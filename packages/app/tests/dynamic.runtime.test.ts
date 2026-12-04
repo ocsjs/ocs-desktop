@@ -56,7 +56,12 @@ function wire(m: DynamicAsManifest) {
 	const { page, context } = makeFakePage();
 	const { port1, port2 } = new MessageChannel();
 	const logger = vi.fn();
-	const detach = attachDynamicAsRuntimeHost(transportFromNodePort(port1 as never), { page, context, manifest: m, logger });
+	const detach = attachDynamicAsRuntimeHost(transportFromNodePort(port1 as never), {
+		page,
+		context,
+		manifest: m,
+		logger
+	});
 	const client = createDynamicAsRuntimeClient(transportFromNodePort(port2 as never), 3000);
 	return { page: page as Page & { _state: { url: string } }, context, client, detach, logger };
 }

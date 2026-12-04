@@ -494,7 +494,9 @@ export class ScriptWorker implements ScriptWorkerContract {
 		runId: string,
 		opts?: { standalone?: boolean; executablePath?: string }
 	): Promise<void> {
-		console.log(`[das:${manifest.id}] 收到 dasAttach，挂载 RPC Host（runId=${runId}，standalone=${String(!!opts?.standalone)}）`);
+		console.log(
+			`[das:${manifest.id}] 收到 dasAttach，挂载 RPC Host（runId=${runId}，standalone=${String(!!opts?.standalone)}）`
+		);
 		try {
 			if (opts?.standalone && !this.standaloneBrowser) {
 				console.log(`[das:${manifest.id}] 懒启动独立运行浏览器...`);
@@ -518,7 +520,8 @@ export class ScriptWorker implements ScriptWorkerContract {
 				page,
 				context: page.context(),
 				manifest,
-				logger: (level, msg, meta) => console.log(`[das:${manifest.id}:${level}]`, msg, meta ? JSON.stringify(meta) : '')
+				logger: (level, msg, meta) =>
+					console.log(`[das:${manifest.id}:${level}]`, msg, meta ? JSON.stringify(meta) : '')
 			});
 			console.log(`[das:${manifest.id}] RPC Host 已挂载`);
 		} catch (e) {
@@ -1516,14 +1519,11 @@ async function runDynamicAs(opts: { ps: AS; configs: Record<string, unknown> }):
 		dasPending.set(runId, resolve);
 		sendToParent({ event: 'das-run', args: [dasId, configs, runId] });
 		// 兜底：主进程沙盒看门狗（5 分钟）之外再留 30s 余量，防极端情况下 Promise 永不结算
-		const timer = setTimeout(
-			() => {
-				if (dasPending.delete(runId)) {
-					resolve({ ok: false, error: '运行结果回传超时' });
-				}
-			},
-			5 * 60 * 1000 + 30 * 1000
-		);
+		const timer = setTimeout(() => {
+			if (dasPending.delete(runId)) {
+				resolve({ ok: false, error: '运行结果回传超时' });
+			}
+		}, 5 * 60 * 1000 + 30 * 1000);
 		timer.unref?.();
 	});
 	if (!result.ok) {

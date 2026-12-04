@@ -201,7 +201,6 @@ defineExpose({ removeSelected });
 function isSelected(item: Item) {
 	return selected.value.find((i) => i.key === item.key) !== undefined;
 }
-
 </script>
 
 <style scoped lang="less">

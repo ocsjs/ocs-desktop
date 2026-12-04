@@ -130,7 +130,9 @@ export function runDynamicAs(
 					args: [
 						manifest,
 						runId,
-						opts?.standaloneExecutablePath ? { standalone: true, executablePath: opts.standaloneExecutablePath } : undefined
+						opts?.standaloneExecutablePath
+							? { standalone: true, executablePath: opts.standaloneExecutablePath }
+							: undefined
 					]
 				},
 				[port]
@@ -142,7 +144,10 @@ export function runDynamicAs(
 	handle.result
 		.then((res) => {
 			logger.info('DAS 运行结束', { uid, dasId, ok: res.ok, error: res.error });
-			log(res.ok ? 'stdout' : 'stderr', `[das:${dasId}] ${res.ok ? '运行完成 ✓' : '运行失败：' + (res.error || '未知错误')}`);
+			log(
+				res.ok ? 'stdout' : 'stderr',
+				`[das:${dasId}] ${res.ok ? '运行完成 ✓' : '运行失败：' + (res.error || '未知错误')}`
+			);
 			finish(runId, res);
 		})
 		.catch(() => {});
@@ -171,7 +176,11 @@ export async function runDynamicAsStandalone(
 	await ensureStandaloneWorker();
 	const runId = `standalone-${dasId}#${++standaloneSeq}`;
 	return new Promise((resolve) => {
-		runDynamicAs(STANDALONE_UID, dasId, configs, runId, { standaloneExecutablePath: executablePath, onResult: resolve, logUid });
+		runDynamicAs(STANDALONE_UID, dasId, configs, runId, {
+			standaloneExecutablePath: executablePath,
+			onResult: resolve,
+			logUid
+		});
 	});
 }
 
