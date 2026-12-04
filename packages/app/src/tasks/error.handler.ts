@@ -35,6 +35,9 @@ export function handleError() {
 	});
 	app.on('child-process-gone', (e, details) => {
 		logger.error('child-process-gone', details);
+		// 子进程被系统杀死（如 macOS 26+ 因签名无效 SIGKILL）时，进程会静默退出，
+		// 终端/CI 只能看到退出码 0。补一条 stderr，便于在无 GUI 环境下定位。
+		console.error('[ocs] child-process-gone:', JSON.stringify(details));
 		process.exit(0);
 	});
 

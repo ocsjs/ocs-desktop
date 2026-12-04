@@ -106,8 +106,10 @@ jobs:
           # post-build 模式下 win-sign.js 构建内钩子整体跳过，改由下方构建后签名步骤完成
           WIN_SIGN_MODE: ${{ inputs.win-sign-mode || 'hook' }}
       # mac 防回归冒烟：electronFuses 改写 Electron Framework 后若未重签，
-      # arm64 会在启动首次读 fuse 时被内核 SIGKILL（Code Signature Invalid）。
-      # codesign --verify 全量校验页哈希；ELECTRON_RUN_AS_NODE 真实执行一次二进制走启动路径。
+      # arm64 会在启动首次读 fuse 时被内核 SIGKILL（Code Signature Invalid），
+      # 而进程是被信号杀死而非崩溃，普通日志与 ELECTRON_RUN_AS_NODE 冒烟都看不到。
+      # 因此这里三件事：_CodeSignature/CodeResources 存在性 → codesign 全量校验 →
+      # 真实启动二进制并观测存活状态（被 SIGKILL 直接判失败）。
       - name: Verify mac app code signature
         if: matrix.platform == 'mac'
         shell: bash
@@ -115,9 +117,40 @@ jobs:
           set -e
           APP_DIR=$(find releases -maxdepth 2 -name "OCS Desktop.app" | head -1)
           echo "Verifying: $APP_DIR"
+
+          # ad-hoc 签名同样必须带 CodeResources，缺失时 macOS 26+ 判定签名无效
+          test -f "$APP_DIR/Contents/_CodeSignature/CodeResources" || {
+            echo "::error::缺少 Contents/_CodeSignature/CodeResources（electronFuses 改写后未重签）"
+            exit 1
+          }
+
           codesign --verify --deep --strict --verbose=2 "$APP_DIR"
           codesign -dv --verbose=2 "$APP_DIR" 2>&1 | head -20
-          ELECTRON_RUN_AS_NODE=1 "$APP_DIR/Contents/MacOS/OCS Desktop" -e "process.exit(0)"
+
+          # 真正启动一次：签名无效时内核以 SIGKILL 结束进程（退出码 137），
+          # 这是 ELECTRON_RUN_AS_NODE 冒烟覆盖不到的路径
+          set +e
+          "$APP_DIR/Contents/MacOS/OCS Desktop" > /tmp/ocs-launch.log 2>&1 &
+          APP_PID=$!
+          sleep 8
+          if kill -0 "$APP_PID" 2>/dev/null; then
+            echo "app 存活 8s，启动路径正常"
+            kill -TERM "$APP_PID" 2>/dev/null
+          else
+            wait "$APP_PID"
+            STATUS=$?
+            echo "app 提前退出，退出码 $STATUS"
+            cat /tmp/ocs-launch.log || true
+            if [ "$STATUS" -ge 128 ]; then
+              echo "::error::app 被信号 $((STATUS - 128)) 结束，通常是签名无效被内核 SIGKILL"
+              exit 1
+            fi
+            if [ "$STATUS" -ne 0 ]; then
+              echo "::error::app 启动失败，退出码 $STATUS"
+              exit 1
+            fi
+            echo "::warning::app 在 8s 内正常退出（CI 无 GUI 会话时可能发生），仅记录"
+          fi
           echo "mac app signature & launch smoke test OK"
 
       # ── 构建后签名模式（win-sign-mode=post-build）──────────────────────────────

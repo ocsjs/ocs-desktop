@@ -32,6 +32,7 @@
 		"out/main/script.js"
 	],
 	"beforePack": "./scripts/before-pack.js",
+	"afterPack": "./scripts/after-pack-signature-check.js",
 	"electronFuses": {
 		"enableEmbeddedAsarIntegrityValidation": true,
 		"onlyLoadAppFromAsar": true,
