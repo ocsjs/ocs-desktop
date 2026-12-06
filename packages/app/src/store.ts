@@ -5,7 +5,7 @@ import Store from 'electron-store';
 import { coerce, valid, lt } from 'semver';
 import type { AppStore } from '@ocs-desktop/common';
 import { getDecryptedRenderData } from './crypto';
-import { Logger } from './logger';
+import { Logger, getLogsPath } from './logger';
 
 const logger = Logger('store');
 
@@ -19,7 +19,7 @@ export const OriginalAppStore: AppStore = {
 		'app-path': app.getAppPath(),
 		'user-data-path': app.getPath('userData'),
 		'exe-path': app.getPath('exe'),
-		'logs-path': app.getPath('logs'),
+		'logs-path': getLogsPath(),
 		'config-path': path.resolve(app.getPath('userData'), './config.json'),
 		/** 浏览器用户数据文件夹 */
 		userDataDirsFolder: '',
