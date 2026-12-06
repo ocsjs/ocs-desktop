@@ -22,6 +22,9 @@ package-lock.json
 # 加密测试文件（本地维护，不入库）
 packages/app/tests/crypto.test.ts
 
+# 实验性项目
+/experiments
+
 # tsc
 
 lib/
