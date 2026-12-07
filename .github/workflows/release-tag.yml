@@ -1,6 +1,7 @@
 name: Release Tag
 
 on:
+  workflow_dispatch:
   pull_request:
     types: [closed]
     branches:
@@ -14,8 +15,8 @@ permissions:
 
 jobs:
   release-tag:
-    # 只在 PR 被合并时执行
-    if: github.event.pull_request.merged == true
+    # 合并 Release PR 后自动执行，也允许从 Actions 页面手动补发
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true }}
     runs-on: ubuntu-latest
     steps:
       - uses: googleapis/release-please-action@v5
