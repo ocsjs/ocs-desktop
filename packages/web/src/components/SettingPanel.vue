@@ -78,6 +78,26 @@
 					</template>
 				</a-select>
 			</Description>
+
+			<Description label="检查更新">
+				<a-space size="medium">
+					<span class="text-secondary">当前版本 {{ store.version }}</span>
+					<a-button
+						size="small"
+						@click="showVersionLogs"
+					>
+						更新日志
+					</a-button>
+					<a-button
+						type="primary"
+						size="small"
+						:loading="checkingUpdate"
+						@click="onCheckUpdate"
+					>
+						检查更新
+					</a-button>
+				</a-space>
+			</Description>
 		</a-card>
 
 		<a-card>
@@ -465,7 +485,7 @@ import Description from './Description.vue';
 import { store } from '../store';
 import { t } from '../utils/langs';
 import BrowserPath from './setting/BrowserPath.vue';
-import { changeTheme, size } from '../utils';
+import { changeTheme, size, showVersionLogs } from '../utils';
 import { checkBrowserCaches } from '../utils/browser';
 import { bridge } from '../utils/bridge';
 import { CACHEABLE_SITES } from '@ocs-desktop/common/web';
@@ -651,6 +671,27 @@ function removeCustomSite(index: number) {
 	store.render.setting.browser.bookmarkPage.customSites.splice(index, 1);
 	if (customSiteForm.editingIndex === index) {
 		resetCustomSiteForm();
+	}
+}
+
+/** 手动检查更新（沿用当前更新源与代理配置，最新配置直接随请求发送） */
+const checkingUpdate = ref(false);
+async function onCheckUpdate() {
+	checkingUpdate.value = true;
+	try {
+		// reactive 代理无法跨 IPC 结构化克隆，需转为纯对象
+		const result = await bridge.methods.checkUpdate(JSON.parse(JSON.stringify(store.updater)));
+		if (!result) {
+			Message.error('检查更新失败，请查看日志或稍后重试');
+		} else if (result.hasUpdate) {
+			Message.success(`检测到新版本 ${result.latest}，请按更新弹窗提示操作`);
+		} else {
+			Message.info(result.message || `当前已是最新版本（${result.current}）`);
+		}
+	} catch (e) {
+		Message.error('检查更新失败：' + e);
+	} finally {
+		checkingUpdate.value = false;
 	}
 }
 </script>

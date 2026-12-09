@@ -5,9 +5,10 @@ import { Message, Modal } from '@arco-design/web-vue';
 import { bridge } from './bridge';
 import { notify, sanitizeHtml } from './notify';
 import MarkdownText from '../components/MarkdownText.vue';
-import { OCSApi, OCS_API, OCS_UPDATER, DEFAULT_SERVER_PORT, Infos } from '@ocs-desktop/common/web';
-import { onRendererEvent } from './ipc';
+import { OCSApi, OCS_API, OCS_UPDATER, OCS_DOWNLOAD_PAGE, DEFAULT_SERVER_PORT, Infos } from '@ocs-desktop/common/web';
+import { onRendererEvent, ensureUpdaterChangelogStyle } from './ipc';
 import axios from 'axios';
+import { marked } from 'marked';
 
 export function sleep(timeout: number) {
 	return new Promise((resolve) => setTimeout(resolve, timeout));
@@ -224,6 +225,53 @@ export async function fetchChangelogMarkdown(): Promise<string> {
 	});
 	// 剥离文件首行的「# Changelog」标题（弹窗已有标题，重复展示冗余）
 	return String(data).replace(/^\s*#+\s*changelog\s*\r?\n/i, '');
+}
+
+/** 显示与顶部栏一致的更新日志弹窗 */
+export async function showVersionLogs() {
+	let changelog = '';
+	try {
+		changelog = await fetchChangelogMarkdown();
+	} catch (err) {
+		Message.error('更新日志获取失败：' + err);
+		return;
+	}
+
+	ensureUpdaterChangelogStyle();
+	Modal.open({
+		title: () => '🎉更新日志',
+		titleAlign: 'center',
+		okText: '确定',
+		hideCancel: true,
+		simple: false,
+		width: 600,
+		content: () =>
+			h('div', [
+				h('div', [
+					'可前往官网下载最新版本：',
+					h(
+						'a',
+						{
+							href: OCS_DOWNLOAD_PAGE,
+							target: '_blank'
+						},
+						OCS_DOWNLOAD_PAGE
+					)
+				]),
+				h('div', {
+					class: 'update-changelog-content',
+					innerHTML: marked.parse(changelog || '暂无更新日志'),
+					// markdown 中的链接（commit/compare 链接）统一用系统浏览器打开
+					onClick: (event: MouseEvent) => {
+						const anchor = (event.target as HTMLElement).closest('a');
+						if (anchor) {
+							event.preventDefault();
+							bridge.shell.openExternal(anchor.href);
+						}
+					}
+				})
+			])
+	});
 }
 
 /**

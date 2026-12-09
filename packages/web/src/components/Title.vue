@@ -135,15 +135,13 @@
 
 <script setup lang="ts">
 import { h, ref } from 'vue';
-import { fetchRemoteNotify, date, about, fetchChangelogMarkdown } from '../utils';
-import { ensureUpdaterChangelogStyle } from '../utils/ipc';
-import { marked } from 'marked';
+import { fetchRemoteNotify, date, about, showVersionLogs } from '../utils';
 import { bridge } from '../utils/bridge';
 import TitleLink from './TitleLink.vue';
 import { Message, Modal, InputPassword } from '@arco-design/web-vue';
 import { store, devSession } from '../store/index';
 import { restartAppGuarded } from '../utils/restart';
-import { OCS_WEBSITE, OCS_DOWNLOAD_PAGE } from '@ocs-desktop/common/web';
+import { OCS_WEBSITE } from '@ocs-desktop/common/web';
 
 import { currentBrowser, currentFolder, currentEntities, currentSearchedEntities } from '../fs/index';
 import { Folder, root } from '../fs/folder';
@@ -385,54 +383,6 @@ function openDevTools() {
 	devSession.enabled = true;
 
 	bridge.webContents.openDevTools();
-}
-
-async function showVersionLogs() {
-	// 与 electron-updater 同源：直接拉取更新源目录的 CHANGELOG.md（markdown 全文展示）
-	let changelog = '';
-	try {
-		changelog = await fetchChangelogMarkdown();
-	} catch (err) {
-		Message.error('更新日志获取失败：' + err);
-		return;
-	}
-
-	ensureUpdaterChangelogStyle();
-
-	Modal.open({
-		title: () => '🎉更新日志',
-		titleAlign: 'center',
-		okText: '确定',
-		hideCancel: true,
-		simple: false,
-		width: 600,
-		content: () =>
-			h('div', [
-				h('div', [
-					'可前往官网下载最新版本：',
-					h(
-						'a',
-						{
-							href: OCS_DOWNLOAD_PAGE,
-							target: '_blank'
-						},
-						OCS_DOWNLOAD_PAGE
-					)
-				]),
-				h('div', {
-					class: 'update-changelog-content',
-					innerHTML: marked.parse(changelog || '暂无更新日志'),
-					// markdown 中的链接（commit/compare 链接）统一用系统浏览器打开
-					onClick: (event: MouseEvent) => {
-						const anchor = (event.target as HTMLElement).closest('a');
-						if (anchor) {
-							event.preventDefault();
-							shell.openExternal(anchor.href);
-						}
-					}
-				})
-			])
-	});
 }
 </script>
 

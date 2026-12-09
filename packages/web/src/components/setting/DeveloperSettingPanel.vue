@@ -146,11 +146,7 @@
 				</div>
 			</a-modal>
 
-			<a-divider orientation="left"> 更新调试 </a-divider>
-
-			<Description label="当前版本">
-				<span>{{ store.version }}</span>
-			</Description>
+			<a-divider orientation="left"> 更新高级调试 </a-divider>
 
 			<Description>
 				<template #label>
@@ -196,17 +192,6 @@
 					placeholder="http://127.0.0.1:7890"
 					allow-clear
 				/>
-			</Description>
-
-			<Description label="手动检查更新">
-				<a-button
-					type="primary"
-					size="small"
-					:loading="checkingUpdate"
-					@click="onCheckUpdate"
-				>
-					检查更新
-				</a-button>
 			</Description>
 
 			<a-divider orientation="left"> 接口调试 </a-divider>
@@ -331,7 +316,6 @@ import Path from '../Path.vue';
 import { store, DEFAULT_RENDER } from '../../store';
 import { OCS_UPDATER, OCS_API, OCS_SCRIPT_RESOURCES } from '@ocs-desktop/common/web';
 import { bridge } from '../../utils/bridge';
-import { Message } from '@arco-design/web-vue';
 import { CircleHelpIcon } from 'lucide-vue-next';
 import cloneDeep from 'lodash/cloneDeep';
 import { forceClearBrowserCache } from '../../utils/browser';
@@ -380,27 +364,6 @@ async function onUserDataDirsFolderChange(previous: string, current: string) {
 	}
 
 	await forceClearBrowserCache('检测到浏览器缓存路径，正在清空之前的缓存数据...', previous);
-}
-
-/** 手动检查更新（配合自定义更新源可做更新流程测试） */
-const checkingUpdate = ref(false);
-async function onCheckUpdate() {
-	checkingUpdate.value = true;
-	try {
-		// 直接携带最新配置（防抖持久化可能尚未落盘；reactive 代理无法跨 IPC 结构化克隆，需转为纯对象）
-		const result = await bridge.methods.checkUpdate(JSON.parse(JSON.stringify(store.updater)));
-		if (!result) {
-			Message.error('检查更新失败，请查看日志或稍后重试');
-		} else if (result.hasUpdate) {
-			Message.success(`检测到新版本 ${result.latest}，请按更新弹窗提示操作`);
-		} else {
-			Message.info(result.message || `当前已是最新版本（${result.current}）`);
-		}
-	} catch (e) {
-		Message.error('检查更新失败：' + e);
-	} finally {
-		checkingUpdate.value = false;
-	}
 }
 </script>
 
