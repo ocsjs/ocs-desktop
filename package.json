@@ -13,7 +13,7 @@
 		"typecheck": "pnpm --filter @ocs-desktop/common build && pnpm --filter @ocs-desktop/app exec tsc --noEmit && pnpm --filter @ocs-desktop/web exec vue-tsc --noEmit",
 		"lint": "prettier -c ./.prettierrc.json --check \"**/*.{ts,js,vue,css}\" && eslint ./packages --ext .ts,.tsx,.js,.jsx,.vue",
 		"lint:fix": "prettier -c ./.prettierrc.json --write \"**/*.{ts,js,vue,css}\" && eslint ./packages --ext .ts,.tsx,.js,.jsx,.vue --fix",
-		"test": "pnpm --filter @ocs-desktop/common test && pnpm --filter @ocs-desktop/app test",
+		"test": "pnpm --filter @ocs-desktop/common test && pnpm --filter @ocs-desktop/app test && pnpm --filter @ocs-desktop/web test",
 		"prepare": "husky",
 		"postinstall": "pnpm --filter @ocs-desktop/app exec install-electron",
 		"setup": "bash ./scripts/setup.sh",

@@ -13,7 +13,7 @@ import { onRendererEvent } from './ipc';
 
 import { notify } from './notify';
 import { Status } from './statusBar';
-import { filterScriptsNeedingInstall, ScriptToInstall } from './script-version';
+import { filterScriptsNeedingInstall, parseVersionFromMeta, ScriptToInstall } from './script-version';
 import { notifyOcrMissingAfterLaunch, promptOcrChoiceBeforeLaunch } from './ocr';
 import { detectWeakNetwork } from './index';
 // NOTE: browser-repair 模块（启动失败复检/修复引导）尚未提交，此处引用暂移除以恢复 CI；
@@ -477,14 +477,28 @@ export class Process extends EventEmitter {
 
 			// 弱网探测（3s）：弱网模式下跳过脚本版本远程检查，已安装脚本视为最新，加速启动
 			const weakNetwork = await detectWeakNetwork();
-			// 脚本按浏览器 profile 安装：新建/清缓存后的 profile 无标记文件，
-			// 此时不能凭全局 lastInstalledVersion 跳过安装（拓展内实际并无脚本）
+			// 脚本按浏览器 profile 安装：版本清单也按 profile 隔离，不能使用其他实例的全局安装记录
 			const scriptMarkerPath = await bridge.path.join(this.browser.cachePath, '.ocs-scripts-installed.json');
 			const profileInitialized = await bridge.fs.existsSync(scriptMarkerPath);
+			const profileInstalledVersions: Record<string, string> = Object.create(null);
+			if (profileInitialized) {
+				try {
+					const marker = JSON.parse(String(await bridge.fs.readFileSync(scriptMarkerPath, 'utf-8')));
+					if (marker.versions && typeof marker.versions === 'object' && !Array.isArray(marker.versions)) {
+						for (const [id, version] of Object.entries(marker.versions)) {
+							if (typeof version === 'string') profileInstalledVersions[id] = version;
+						}
+					}
+				} catch (e) {
+					// 无版本清单的历史标记或损坏标记：保留初始化状态并触发一次重装以重建清单
+					console.warn('[process] 读取 profile 脚本版本清单失败，将重新安装脚本：', e);
+				}
+			}
 			Status.loading(weakNetwork ? '检测到弱网环境，跳过脚本更新检查...' : '正在检查脚本更新...');
 			const scriptsToInstall = await filterScriptsNeedingInstall(enabledUserScripts, {
 				skipRemoteCheck: weakNetwork,
-				profileInitialized
+				profileInitialized,
+				profileInstalledVersions
 			});
 			if (scriptsToInstall.length > 0) {
 				Status.loading(`正在启动 ${this.browser.name}（需更新/安装 ${scriptsToInstall.length} 个脚本）...`);
@@ -527,6 +541,13 @@ export class Process extends EventEmitter {
 					const { item, remoteUrl } = remoteItems[i];
 					const r = results?.[i];
 					if (r && r.success && r.path) {
+						try {
+							// 以实际下载正文为准，避免缓存旧正文或首次安装时使用过期的 info.version 写错安装记录
+							const scriptText = String(await bridge.fs.readFileSync(r.path, 'utf-8'));
+							item.latestVersion = parseVersionFromMeta(scriptText) || item.latestVersion;
+						} catch (e) {
+							console.warn('[process] 解析待安装脚本版本失败，将使用更新检查结果：', e);
+						}
 						const installUrl = buildUserscriptUrl(r.path);
 						userscripts.push(installUrl);
 						urlToItem.set(installUrl, item);
@@ -542,14 +563,16 @@ export class Process extends EventEmitter {
 				}
 			}
 
-			// 接收 worker 回传的安装结果，按成功情况更新 lastInstalledVersion
+			// 接收 worker 回传的安装结果，按成功情况更新全局兼容字段与当前 profile 版本清单
 			this.once('userscript-install-result', async (results: InstallResult[]) => {
 				let allSucceeded = (results || []).length > 0;
+				const nextProfileInstalledVersions = { ...profileInstalledVersions };
 				for (const r of results || []) {
 					const item = urlToItem.get(r.url);
 					if (!item) continue;
 					if (r.success) {
 						item.script.lastInstalledVersion = item.latestVersion;
+						nextProfileInstalledVersions[String(item.script.id)] = item.latestVersion;
 					} else {
 						allSucceeded = false;
 						notify(
@@ -582,11 +605,18 @@ export class Process extends EventEmitter {
 						console.warn('[process] 写入受管脚本清单失败：', e);
 					}
 				}
-				// 本次请求的脚本全部安装成功 → 写入 profile 安装标记；
+				// 本次请求的脚本全部安装成功 → 写入 profile 安装标记与完整版本清单；
 				// 有失败则不写标记，下次启动该 profile 按全新处理重试全部
 				if (allSucceeded) {
 					bridge.fs
-						.writeFileSync(scriptMarkerPath, JSON.stringify({ time: Date.now(), count: results.length }))
+						.writeFileSync(
+							scriptMarkerPath,
+							JSON.stringify({
+								time: Date.now(),
+								count: results.length,
+								versions: nextProfileInstalledVersions
+							})
+						)
 						.catch(() => {});
 				}
 				Status.clear();
