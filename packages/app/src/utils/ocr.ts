@@ -23,7 +23,7 @@ export function ocr(base64: string) {
 		const img = path.join(img_cache, uuid + '.png');
 		writeFile(img, base64, 'base64', () => {
 			// 要使用 "" 去包裹路径，防止出现空格
-			const cmd = [`".${path.join(getOcrFolder(), getOCRFileName())}"`, '--ocr', `"${img}"`].join(' ');
+			const cmd = [`"${path.join(getOcrFolder(), getOCRFileName())}"`, '--ocr', `"${img}"`].join(' ');
 			logger.log('cmd', cmd);
 
 			// timeout 防止 ocr.exe 挂起导致请求无限等待
