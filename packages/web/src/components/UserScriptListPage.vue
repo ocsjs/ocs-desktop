@@ -600,7 +600,8 @@ function changeScriptVersion(id: number, select_version: ScriptVersion) {
 				if (latest_version.version === select_version.version) {
 					const url = new URL(latest_version.code_url);
 					url.searchParams.delete('version');
-					script.info.code_url = decodeURIComponent(url.toString());
+					// 保留编码形态：解码会重新引入中文/空格等未转义字符，导致请求被 CDN 拒绝（HTTP 400）
+					script.info.code_url = url.toString();
 					script.info.create_time = latest_version.create_time;
 					Message.success('已经切换到最新版本，每次启动将自动更新。');
 					break;
@@ -616,7 +617,7 @@ function changeScriptVersion(id: number, select_version: ScriptVersion) {
 				return Message.warning('选择的版本与当前版本相同!');
 			}
 
-			script.info.code_url = decodeURIComponent(select_version.code_url);
+			script.info.code_url = select_version.code_url;
 			script.info.create_time = select_version.create_time;
 		}
 	}
@@ -687,10 +688,10 @@ async function updateAllInfo(force = false) {
 					const current_script_version = getUrlVersion(script.info.code_url);
 					script.info = engine.transformToCommonByInfo(script.info, info);
 					if (current_script_version) {
-						// 如果当前脚本有版本号，则把版本号加回去
+						// 如果当前脚本有版本号，则把版本号加回去（保留编码形态，勿 decodeURIComponent）
 						const url = new URL(script.info.code_url);
 						url.searchParams.set('version', current_script_version);
-						script.info.code_url = decodeURIComponent(url.toString());
+						script.info.code_url = url.toString();
 					}
 					script.lastInfoUpdateTime = Date.now();
 					state.script_status[script.id] = 'done';
