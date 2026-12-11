@@ -48,10 +48,10 @@ jobs:
         with:
           # ddddocr 官方支持上限 3.12；3.10 与线上 darwin 包内 Python 3.10 对齐，最稳
           python-version: '3.10'
-          cache: pip
 
       - name: 安装依赖
-        run: pip install ddddocr pyinstaller pillow
+        # ddddocr 锁定 1.5.6：1.6.x 起 slide_match 的 target 变为两元中心点，破坏客户端 4 元框契约
+        run: pip install "ddddocr==1.5.6" pyinstaller pillow
 
       - name: 生成冒烟测试验证码图
         run: python packages/ocr-cli/scripts/make_test_captcha.py
