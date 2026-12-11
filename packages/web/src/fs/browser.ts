@@ -9,7 +9,7 @@ import { Entity } from './entity';
 import { Folder, root } from './folder';
 import { BrowserOptions, BrowserOperateHistory, Tag, BrowserType, EntityOptions } from './interface';
 import { bridge } from '../utils/bridge';
-import { DEFAULT_SERVER_PORT, formatExtensionArguments } from '@ocs-desktop/common/web';
+import { DEFAULT_BROWSER_LOCALE, DEFAULT_SERVER_PORT, formatExtensionArguments } from '@ocs-desktop/common/web';
 import { RawAutomationScript } from '../components/automation-scripts';
 import { ensureEnvironmentReady } from '../utils/env-bootstrap';
 import { checkLaunchCapacity, warnLaunchBlocked } from '../utils/launch-check';
@@ -109,11 +109,13 @@ export class Browser extends Entity implements BrowserOptions {
 				  )}`
 				: 'about:blank';
 		// 参数数组形式（spawn）：无需 shell 引号转义，规避路径含空格的截断与注入问题
+		const language = store.render.setting.browser.language || DEFAULT_BROWSER_LOCALE;
 		const args = [
 			'--window-position=0,0',
 			'--no-first-run',
 			'--no-default-browser-check',
 			`--user-data-dir=${this.cachePath}`,
+			...(language === 'system' ? [] : [`--lang=${language}`]),
 			...formatExtensionArguments(extensionPaths),
 			startPage
 		];

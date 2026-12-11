@@ -37,6 +37,9 @@ export const OCS_SCRIPT_RESOURCES = {
 /** 本地服务器默认端口（各处 || 15319 兜底统一引用此常量） */
 export const DEFAULT_SERVER_PORT = 15319;
 
+/** 受管浏览器默认语言，避免网站继承系统语言后返回非简体中文内容 */
+export const DEFAULT_BROWSER_LOCALE = 'zh-CN';
+
 /** 可缓存加速的站点（网络缓存加速功能按站点独立开关/清理） */
 export interface CacheableSite {
 	id: string;

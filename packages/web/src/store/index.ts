@@ -1,7 +1,8 @@
 import { reactive } from 'vue';
 import { bridge } from '../utils/bridge';
 import defaultsDeep from 'lodash/defaultsDeep';
-import type { AppStore, UserScripts } from '@ocs-desktop/common/web';
+import type { AppStore, BrowserLanguage, UserScripts } from '@ocs-desktop/common/web';
+import { DEFAULT_BROWSER_LOCALE } from '@ocs-desktop/common/web';
 import { CommonUserScript } from '../types/user.script';
 import { FolderOptions } from '../fs/interface';
 import { Browser } from '../fs/browser';
@@ -56,6 +57,8 @@ export type WebStore = {
 			openSync: boolean;
 		};
 		browser: {
+			/** 浏览器语言：控制网站语言、Accept-Language 与浏览器界面，重启浏览器后生效 */
+			language: BrowserLanguage;
 			/** 浏览器缓存大小预警阈值（GB） */
 			cachesSizeWarningPoint: number;
 			/** 是否启用浏览器原版对话框 */
@@ -194,6 +197,7 @@ export const DEFAULT_RENDER = {
 			openSync: false
 		},
 		browser: {
+			language: DEFAULT_BROWSER_LOCALE,
 			cachesSizeWarningPoint: 10,
 			enableDialog: false,
 			forceUpdateScript: false,

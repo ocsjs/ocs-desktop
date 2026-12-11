@@ -421,6 +421,7 @@ export class Process extends EventEmitter {
 				tags: this.browser.tags
 			},
 			config: {
+				language: store.render.setting.browser.language,
 				enable_dialog: store.render.setting.browser.enableDialog,
 				screenshot_preview: store.render.setting.browser.screenshotPreview,
 				browser_enhancement: store.render.setting.browser.browserEnhancement,

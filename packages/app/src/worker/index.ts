@@ -2,6 +2,7 @@ import { Instance as Chalk } from 'chalk';
 import {
 	LoggerCore,
 	DEFAULT_SERVER_PORT,
+	DEFAULT_BROWSER_LOCALE,
 	SUPPORTED_BROWSER_MAX_MAJOR,
 	formatExtensionArguments
 } from '@ocs-desktop/common';
@@ -10,7 +11,13 @@ import fs from 'fs';
 import { chromium, BrowserContext, Page, LaunchOptions, Response, Request, CDPSession } from 'playwright-core';
 import type { Cookie } from 'playwright-core';
 import { SessionKeepaliveSync, normalizeCookiesForInjection } from './session-keepalive';
-import type { AppStore, Config, ScriptWorker as ScriptWorkerContract, SystemScriptContext } from '@ocs-desktop/common';
+import type {
+	AppStore,
+	BrowserLanguage,
+	Config,
+	ScriptWorker as ScriptWorkerContract,
+	SystemScriptContext
+} from '@ocs-desktop/common';
 import { AutomationScripts, LegacyScriptMappings } from '../scripts/index';
 import { runSystemScripts } from '../scripts/system';
 import { initHttpCache } from '../utils/http-cache';
@@ -30,6 +37,8 @@ type AS = { name: string; configs: Record<string, Config> };
 type BrowserInfo = { name: string; notes: string; tags: { color: string; name: string }[] };
 
 type BrowserConfig = {
+	/** 浏览器语言：控制页面 locale、Accept-Language 与 Chromium 界面语言 */
+	language?: BrowserLanguage;
 	/** 是否启用弹窗 */
 	enable_dialog?: boolean;
 	/** 是否启用浏览器界面预览（Page.startScreencast 推流） */
@@ -1157,6 +1166,9 @@ export async function launchBrowser({
 			// 启动前把浏览器 profile 的默认下载目录指向软件"文件下载"目录（原生下载行为落盘位置）
 			prepareDownloadPreferences(userDataDir, downloadsPath);
 
+			// 跟随系统时不覆盖 Playwright locale 与 Chromium --lang，其余情况缺省回退简体中文
+			const locale = config?.language === 'system' ? undefined : config?.language || DEFAULT_BROWSER_LOCALE;
+
 			// Linux 显示环境诊断：worker 由渲染进程 fork，沙箱清理后可能丢失 DISPLAY，
 			// 记录实际环境变量与据此选择的 ozone 平台（经 worker stdout 回流到浏览器日志面板）
 			if (process.platform === 'linux') {
@@ -1174,6 +1186,7 @@ export async function launchBrowser({
 				.launchPersistentContext(userDataDir, {
 					headless,
 					viewport: null,
+					...(locale ? { locale } : {}),
 					executablePath,
 					ignoreHTTPSErrors: true,
 					acceptDownloads: true,
@@ -1199,7 +1212,9 @@ export async function launchBrowser({
 							: []),
 						// 浏览器增强（防休眠/防冻结）附加参数，开关关闭时为空数组
 						...formatBrowserEnhancementArgs(config),
-						...args
+						...args,
+						// 指定语言时置于外部参数之后避免被覆盖；跟随系统时不注入 --lang
+						...(locale ? [`--lang=${locale}`] : [])
 					]
 				})
 				.then(async (browser) => {
