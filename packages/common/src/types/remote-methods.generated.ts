@@ -107,6 +107,7 @@ export declare const methods: {
     getDisplayEnv: () => Record<string, string>;
     /** HTTP 磁盘缓存统计（网络缓存加速的缓存检测） */
     httpCacheStats: () => {
+        /** 系统自动化程序清单（开发者设置-自动化程序管理展示） */
         count: number;
         bytes: number;
     };

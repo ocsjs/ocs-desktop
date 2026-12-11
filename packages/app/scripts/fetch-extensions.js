@@ -95,6 +95,80 @@ function auditPermissions(ext, manifest) {
 	}
 }
 
+/** 图标最大 256KB，避免异常资源令清单膨胀 */
+const MAX_ICON_BYTES = 256 * 1024;
+
+/** 仅接受常见位图并校验魔数，不信任 zip 内的扩展名 */
+function detectImageMime(data) {
+	if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+		return 'image/png';
+	}
+	if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+	if (data.length >= 6 && ['GIF87a', 'GIF89a'].includes(data.toString('ascii', 0, 6))) return 'image/gif';
+	if (data.length >= 12 && data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP') {
+		return 'image/webp';
+	}
+	if (data.length >= 4 && data[0] === 0 && data[1] === 0 && data[2] === 1 && data[3] === 0) {
+		return 'image/x-icon';
+	}
+}
+
+/** 图标只能是 zip 内相对路径，拒绝绝对路径、盘符与目录穿越 */
+function normalizeIconPath(name) {
+	if (typeof name !== 'string' || !name || name.includes('\0')) return '';
+	const normalized = name.replace(/\\/g, '/').replace(/^\.\//, '');
+	if (normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) return '';
+	if (normalized.split('/').includes('..')) return '';
+	return normalized;
+}
+
+/** 从官方 zip 内提取应用中心图标；无有效资源时返回 undefined，由调用方回退远程图标 */
+function extractLocalIcon(zip) {
+	const manifestEntry = zip.getEntry('manifest.json');
+	if (!manifestEntry) return;
+	let manifest;
+	try {
+		manifest = JSON.parse(manifestEntry.getData().toString('utf-8'));
+	} catch {
+		return;
+	}
+
+	const candidates = [];
+	const groups = [
+		manifest.icons,
+		manifest.action && manifest.action.default_icon,
+		manifest.browser_action && manifest.browser_action.default_icon
+	];
+	for (const icons of groups) {
+		if (!icons) continue;
+		if (typeof icons === 'string') {
+			candidates.push({ size: 0, path: icons });
+		} else if (typeof icons === 'object') {
+			for (const [size, iconPath] of Object.entries(icons)) {
+				candidates.push({ size: Number.parseInt(size, 10) || 0, path: iconPath });
+			}
+		}
+	}
+	// 应用中心以 32px 展示，优先选取接近 48px 的资源兼顾清晰度与清单体积
+	candidates.sort((a, b) => Math.abs(a.size - 48) - Math.abs(b.size - 48) || b.size - a.size);
+	const entries = zip.getEntries().filter((entry) => !entry.isDirectory);
+
+	for (const candidate of candidates) {
+		const iconPath = normalizeIconPath(candidate.path);
+		if (!iconPath) continue;
+		const entry = entries.find((item) => item.entryName.replace(/\\/g, '/') === iconPath);
+		if (!entry || entry.header.size > MAX_ICON_BYTES) continue;
+		try {
+			const data = entry.getData();
+			if (!data.length || data.length > MAX_ICON_BYTES) continue;
+			const mime = detectImageMime(data);
+			if (mime) return `data:${mime};base64,${data.toString('base64')}`;
+		} catch {
+			// 单个图标损坏不阻断构建，继续尝试其他尺寸
+		}
+	}
+}
+
 /** 生成逐文件哈希清单（运行时指纹基准） */
 function buildManifest(ext, zipBuf) {
 	const zip = new AdmZip(zipBuf);
@@ -117,7 +191,7 @@ function buildManifest(ext, zipBuf) {
 		sourceUrl: ext.sourceUrl,
 		homepage: ext.homepage,
 		description: ext.description,
-		icon: ext.icon,
+		icon: extractLocalIcon(zip) || ext.icon,
 		sha256: sha256(zipBuf),
 		// 带入运行时：asar 释放失败时远程下载兜底（钉值校验不变）
 		format: ext.format,
@@ -132,12 +206,18 @@ async function fetchOne(ext) {
 	const zipPath = path.join(EXT_DIR, ext.id + '.zip');
 	const manifestPath = path.join(EXT_DIR, ext.id + '.manifest.json');
 
-	// 缓存命中：zip 存在且哈希匹配钉值 → 仅确保清单存在且含兜底下载源字段
+	// 缓存命中：zip 存在且哈希匹配钉值 → 仅确保清单完整并已尽可能内联本地图标
 	if (fs.existsSync(zipPath)) {
 		const cached = fs.readFileSync(zipPath);
 		if (sha256(cached) === ext.sha256) {
-			// 旧版清单无 sources/format（远程下载兜底所需），缺失时重建
-			const needRebuild = !fs.existsSync(manifestPath) || !JSON.parse(fs.readFileSync(manifestPath, 'utf-8')).sources;
+			const cachedManifest = fs.existsSync(manifestPath)
+				? JSON.parse(fs.readFileSync(manifestPath, 'utf-8'))
+				: undefined;
+			// 旧版清单无 sources/format，或仍有远程图标但 zip 内存在可用图标时重建
+			let needRebuild = !cachedManifest || !cachedManifest.sources;
+			if (!needRebuild && !String(cachedManifest.icon || '').startsWith('data:image/')) {
+				needRebuild = Boolean(extractLocalIcon(new AdmZip(cached)));
+			}
 			if (needRebuild) {
 				fs.writeFileSync(manifestPath, JSON.stringify(buildManifest(ext, cached), null, 2));
 				console.log(`${TAG} ${ext.id}: 缓存命中，已重建逐文件清单`);
@@ -214,4 +294,4 @@ if (require.main === module) {
 	});
 }
 
-module.exports = { main };
+module.exports = { main, buildManifest, extractLocalIcon };
