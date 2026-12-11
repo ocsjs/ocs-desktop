@@ -1,6 +1,6 @@
 <template>
 	<div class="setting container-md">
-		<a-card>
+		<a-card :body-style="{ paddingLeft: '32px' }">
 			<template #title>
 				<span class="card-title-icon">⚙️</span>
 				基本设置
@@ -25,6 +25,7 @@
 			<Description label="主题样式">
 				<a-select
 					v-model="store.render.setting.theme.mode"
+					size="small"
 					style="width: 200px"
 					@change="changeTheme"
 				>
@@ -54,6 +55,7 @@
 			<Description label="主题颜色">
 				<a-select
 					v-model="store.render.setting.theme.color"
+					size="small"
 					style="width: 200px"
 					@change="changeTheme"
 				>
@@ -100,34 +102,12 @@
 			</Description>
 		</a-card>
 
-		<a-card>
+		<a-card :body-style="{ paddingLeft: '32px' }">
 			<template #title>
 				<span class="card-title-icon">🌐</span>
 				浏览器设置
 			</template>
 			<BrowserPath></BrowserPath>
-
-			<Description>
-				<template #label>
-					{{ t('setting_browser_enhancement_label', '浏览器增强（实验性）') }}
-					<a-popover>
-						<template #content>
-							<div v-html="t.html('setting_browser_enhancement_notice', browserEnhancementNotice)"></div>
-						</template>
-						<CircleHelpIcon class="label-help-icon" />
-					</a-popover>
-				</template>
-				<a-tooltip
-					:content="
-						t(
-							'setting_browser_enhancement_tip',
-							'防休眠/防冻结：浏览器最小化或处于后台时仍可长时间运行 JS。仅对新启动的浏览器生效。'
-						)
-					"
-				>
-					<a-switch v-model="store.render.setting.browser.browserEnhancement" />
-				</a-tooltip>
-			</Description>
 
 			<Description label="会话状态保持">
 				<a-tooltip
@@ -165,6 +145,46 @@
 				</a-tooltip>
 			</Description>
 
+			<Description label="浏览器语言">
+				<a-tooltip
+					content="控制浏览器界面、网站语言及请求头 Accept-Language；跟随系统时不设置独立语言。重启浏览器后生效"
+				>
+					<a-select
+						v-model="store.render.setting.browser.language"
+						size="small"
+						style="width: 200px"
+					>
+						<a-option value="zh-CN">简体中文（默认）</a-option>
+						<a-option value="en-US">English (United States)</a-option>
+						<a-option value="system">跟随系统</a-option>
+					</a-select>
+				</a-tooltip>
+			</Description>
+
+			<a-divider>高级设置</a-divider>
+
+			<Description>
+				<template #label>
+					{{ t('setting_browser_enhancement_label', '增强模式（实验性）') }}
+					<a-popover>
+						<template #content>
+							<div v-html="t.html('setting_browser_enhancement_notice', browserEnhancementNotice)"></div>
+						</template>
+						<CircleHelpIcon class="label-help-icon" />
+					</a-popover>
+				</template>
+				<a-tooltip
+					:content="
+						t(
+							'setting_browser_enhancement_tip',
+							'防休眠/防冻结：浏览器最小化或处于后台时仍可长时间运行 JS。仅对新启动的浏览器生效。'
+						)
+					"
+				>
+					<a-switch v-model="store.render.setting.browser.browserEnhancement" />
+				</a-tooltip>
+			</Description>
+
 			<Description label="验证码手动模式">
 				<a-tooltip
 					content="开启后：未安装验证码识别模块时不再报错与提示安装，检测到验证码时提示人工干预（模块已安装时仍自动识别）"
@@ -185,7 +205,7 @@
 				</a-tooltip>
 			</Description>
 
-			<Description label="显示浏览器预览">
+			<Description label="预览卡片">
 				<a-tooltip
 					content="启用后，浏览器卡片（简洁模式）与监控页面（专业模式）将实时显示浏览器运行界面预览。仅可见卡片推流，滚出视口自动停止以节省资源。开关实时生效。"
 				>
@@ -212,6 +232,7 @@
 					<a-select
 						v-model="store.render.setting.browser.screenshotFramerate"
 						style="width: 200px"
+						size="small"
 						:placeholder="''"
 					>
 						<a-option value="high">高（约 30 帧/秒）</a-option>
@@ -237,6 +258,7 @@
 					<a-select
 						v-model="store.render.setting.browser.screenshotQuality"
 						style="width: 200px"
+						size="small"
 						:placeholder="''"
 					>
 						<a-option value="ultra">超清（最高 2K）</a-option>
@@ -249,7 +271,7 @@
 
 			<Description>
 				<template #label>
-					浏览器缓存预警阈值
+					缓存预警阈值
 					<a-popover>
 						<template #content>
 							<div>当前浏览器缓存总大小超过此数字时则会弹出警告弹窗。</div>
@@ -260,7 +282,8 @@
 				</template>
 				<a-input-number
 					v-model="store.render.setting.browser.cachesSizeWarningPoint"
-					style="width: 200px"
+					style="width: 120px"
+					size="mini"
 				>
 					<template #append> GB </template>
 				</a-input-number>
