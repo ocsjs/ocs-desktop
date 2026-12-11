@@ -27,8 +27,8 @@ const VERSION = process.argv[2] || '156.0.8078.114-1~deb13u1';
 const WORK = path.join('/tmp', 'ocs-arm64-chromium-build');
 const OUT_ZIP = path.join(WORK, 'chrome-linux-arm64.zip');
 
-// Debian 源（security 滚动更新，main 保留更多历史版本；按版本号前缀自动选择 pool）
-const SEC = 'https://deb.debian.org/debian-security/pool/updates/main/c/chromium';
+// Debian 主源保留历史版本。security 池只留最新版，锁定的 114 已从那里下架。
+const SEC = 'https://deb.debian.org/debian/pool/main/c/chromium';
 const ZLIB = 'https://deb.debian.org/debian/pool/main/z/zlib';
 const NVSETTINGS = 'https://deb.debian.org/debian/pool/main/n/nvidia-settings';
 
@@ -76,7 +76,8 @@ function main() {
 	run(`mv ${out}/chromium ${out}/chrome`);
 
 	console.log('\n[4/5] 设置 RUNPATH=$ORIGIN（免 LD_LIBRARY_PATH）');
-	run(`patchelf --set-rpath '\\$ORIGIN' ${out}/chrome`);
+	// 单引号传给 bash，避免 \$ORIGIN 被写成字面量。模板字符串里 $ORIGIN 不会被插值。
+	run(`patchelf --set-rpath '$ORIGIN' ${out}/chrome`);
 	run(`chmod +x ${out}/chrome ${out}/chrome_crashpad_handler 2>/dev/null || true`);
 
 	console.log('\n[5/5] 打包 zip（保留执行位）');

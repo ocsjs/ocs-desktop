@@ -33,16 +33,16 @@ export const BUILTIN_CHROME_SHA256: Record<CftPlatform, string> = {
 	'mac-x64': '1342558af92f8d8f9cb26c4504f9d49b63c0b1d6fe06485c2e01c763a67deb44',
 	'mac-arm64': '582745f2cc1f61c77323c07c156ae7a991b8033eaaf6f7ab21b7f127ff9ffd00',
 	linux64: 'ffedd41a261f26e2e60e5d1692e0955c292caffafd15865344d21b845554a3d4',
-	'linux-arm64': '1d935fbbbc4dc08bf3aa5d70506474c7a6888bcb702bced07a76d317b07d6ef4'
+	'linux-arm64': '36b107a1684073b19cdae2ef6b44a51a7da43580b6b03255e36bcbbfed7c7ff9'
 };
 
 /**
  * linux-arm64 内置浏览器（Debian Chromium）下载地址。
- * Google 不为该平台发布 CfT，此 zip 由构建侧制作并需自行托管。
- * 部署时替换为真实可访问的直链（GitHub Release / 对象存储），再触发重新打包。
+ * Google 不为该平台发布 CfT，此 zip 由构建侧制作并托管在 fork Release。
+ * 上游若改挂自己的 Release / CDN，替换此直链后需同步校验 sha256。
  */
 export const LINUX_ARM64_CHROME_URL =
-	'https://github.com/ocsjs/ocs-desktop/releases/download/arm64-chromium/chrome-linux-arm64.zip';
+	'https://github.com/KevinXu07/ocs-desktop/releases/download/arm64-chromium/chrome-linux-arm64.zip';
 
 /** 将 Node 进程平台/架构解析为 CfT 官方平台标识 */
 export function resolveCftPlatform(
