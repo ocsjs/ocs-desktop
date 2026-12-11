@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.13.0](https://github.com/ocsjs/ocs-desktop/compare/v3.12.0...v3.13.0) (2026-12-07)
+
+
+### ✨ 新功能
+
+* **signpath:** 增加构建后签名模式（trusted build system 流程） ([676b5c1](https://github.com/ocsjs/ocs-desktop/commit/676b5c169104b8914433c636e0c3043e8e837f50))
+
+
+### 🐛 问题修复
+
+* **app:** 修复启动时 getPath('logs') 抛错导致主进程崩溃 ([806f20c](https://github.com/ocsjs/ocs-desktop/commit/806f20cb86ed9981cb76ed484af79d31ab1a9a94)), closes [#105](https://github.com/ocsjs/ocs-desktop/issues/105)
+* 修复ipc系统重构后自动化程序无法打开问题 ([9c97c24](https://github.com/ocsjs/ocs-desktop/commit/9c97c24c6fed0b9f3cdad26aaf7c7e5ab9527737))
+
+
+### ⚡ 优化改进
+
+* 将 release 改为每次都发布 ([226687a](https://github.com/ocsjs/ocs-desktop/commit/226687a391d321c84ff4b38088d7601d93736f67))
+* 支持手动触发 Release Tag 工作流 ([5a29528](https://github.com/ocsjs/ocs-desktop/commit/5a295287fbd4ca38059e1e6ba3d3434d7ef46b41))
+
 ## [3.12.0](https://github.com/ocsjs/ocs-desktop/compare/v3.11.1...v3.12.0) (2026-12-02)
 
 
