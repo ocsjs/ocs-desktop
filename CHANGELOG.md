@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.14.0](https://github.com/ocsjs/ocs-desktop/compare/v3.13.0...v3.14.0) (2026-12-11)
+
+
+### ✨ 新功能
+
+* 支持浏览器语言切换与跟随系统 ([94dcf76](https://github.com/ocsjs/ocs-desktop/commit/94dcf760d80c9e97f7bdea25c8c534d13df14d2d))
+
+
+### 🐛 问题修复
+
+* **ocr:** 修复 Linux 端 OCR 调用路径并解除打包流水线阻塞 ([fae6c19](https://github.com/ocsjs/ocs-desktop/commit/fae6c19938a72d41bd60805c6dd42dddfdfd1a9d))
+* **ocr:** 修复 Linux 端 OCR 调用路径并解除打包流水线阻塞 ([bd48f73](https://github.com/ocsjs/ocs-desktop/commit/bd48f73835fffd680708c1bf2b3e6b7d3bde80bb))
+* 修复旧浏览器实例脚本版本解析与更新 ([c90f596](https://github.com/ocsjs/ocs-desktop/commit/c90f59667c1ef2c70c9c741cea0e998c8db98da1))
+* 脚本市场中文名脚本 code_url 未 URL 编码导致请求被 CDN 拒绝 ([8a3a98d](https://github.com/ocsjs/ocs-desktop/commit/8a3a98d6167d24b7bab005403e41ce714880a986)), closes [#118](https://github.com/ocsjs/ocs-desktop/issues/118)
+
+
+### ⚡ 优化改进
+
+* 优化设置界面布局 ([79cd43c](https://github.com/ocsjs/ocs-desktop/commit/79cd43cc116ad1b1fb5a46e6b456facbc7ec3662))
+* 使用内置拓展中的图标替代拓展网络图标加载 ([2d4a664](https://github.com/ocsjs/ocs-desktop/commit/2d4a664fa4e100c1c6552e80bb29aeed13907bd5))
+* 基本设置支持检查更新与查看日志 ([b3e49ac](https://github.com/ocsjs/ocs-desktop/commit/b3e49ac4f793cf97c2f5e42b17a0c348a040e619))
+
 ## [3.13.0](https://github.com/ocsjs/ocs-desktop/compare/v3.12.0...v3.13.0) (2026-12-07)
 
 
