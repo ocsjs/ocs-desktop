@@ -90,7 +90,7 @@ export const ZHSLoginScript = new AutomationScript(
 						// 单击第一个匹配的学校
 						await visualClick(page, '.el-select-dropdown__item:visible');
 
-						await page.fill('input[name="unid"]', configs.id);
+						await page.fill('input[name="username"],input[name="unid"]', configs.id);
 						await page.fill('input[type="password"]:visible', configs.password);
 						// 勾选用户协议，否则无法登录
 						await checkAgreement(page);
@@ -103,7 +103,7 @@ export const ZHSLoginScript = new AutomationScript(
 						await visualClick(page, 'div[role="tab"]:has-text("账号登录")');
 						await page.waitForTimeout(1000);
 
-						await page.fill('input[name="mobile"]', configs.phone);
+						await page.fill('input[name="username"],input[name="mobile"]', configs.phone);
 						await page.fill('input[type="password"]:visible', configs.password);
 						// 勾选用户协议，否则无法登录
 						await checkAgreement(page);
