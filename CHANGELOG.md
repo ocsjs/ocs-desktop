@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.14.1](https://github.com/ocsjs/ocs-desktop/compare/v3.14.0...v3.14.1) (2026-12-19)
+
+
+### 🐛 问题修复
+
+* **ocs:** 统一 easy-us 运行时并增加配置回退 ([6bfcdd6](https://github.com/ocsjs/ocs-desktop/commit/6bfcdd66c9369922f0bea489af07233aafa2f25d))
+
+
+### ⚡ 优化改进
+
+* 优化软件脚本配置布局，防止宽度不够展示 ([30404ae](https://github.com/ocsjs/ocs-desktop/commit/30404ae8663d3a210d9d6628259032e2110d2a9c))
+* 移动软件设置中的版本号至更新日志界面，防止用户和脚本版本产生认知冲突 ([df6bff0](https://github.com/ocsjs/ocs-desktop/commit/df6bff0918144167fef6f193e7b9c57a6bf81867))
+* 适配新版智慧树自动登录 ([df015f3](https://github.com/ocsjs/ocs-desktop/commit/df015f35e048b8ec7d15c217a5c4cc815dd647d8))
+
 ## [3.14.0](https://github.com/ocsjs/ocs-desktop/compare/v3.13.0...v3.14.0) (2026-12-11)
 
 
