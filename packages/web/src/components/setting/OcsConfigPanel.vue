@@ -1,6 +1,6 @@
 <template>
 	<div class="setting container-md">
-		<a-card>
+		<a-card :body-style="{ padding: '4px' }">
 			<template #title>
 				<a-space>
 					<span class="card-title-icon"

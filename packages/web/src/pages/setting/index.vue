@@ -79,8 +79,6 @@ const activePanel = computed(() => panels[activeMenu.value]);
 .setting-layout {
 	height: 100%;
 	overflow: auto;
-	background-color: var(--theme-bg-color-deep);
-	padding: 12px;
 	position: relative;
 	/* 建立 fixed 定位包含块：OCS 脚本注入的弹窗遮罩（position:fixed）被限定在设置界面内，
 	   不覆盖窗口标题栏（traffic light 区域），宽度随窗口自适应（见 OCSConfigs.vue） */
@@ -93,16 +91,12 @@ const activePanel = computed(() => panels[activeMenu.value]);
 	height: 100%;
 	max-width: 880px;
 	margin: 0 auto;
-	background-color: var(--theme-card-bg);
-	border: 1px solid var(--theme-border-color-light);
-	/* 外围圆角使用面板级圆角档位（arco-custom 全局上调为 12px） */
-	border-radius: var(--border-radius-medium, 12px);
 	overflow: hidden;
 }
 
 /* 左侧子菜单栏（与内容区同背景，仅以分割线区分） */
 .setting-sider {
-	width: 150px;
+	width: 124px;
 	flex-shrink: 0;
 	padding: 12px 6px;
 	border-right: 1px solid var(--theme-border-color-light);
