@@ -83,7 +83,6 @@
 
 			<Description label="检查更新">
 				<a-space size="medium">
-					<span class="text-secondary">当前版本 {{ store.version }}</span>
 					<a-button
 						size="small"
 						@click="showVersionLogs"

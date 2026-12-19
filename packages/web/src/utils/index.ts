@@ -258,6 +258,7 @@ export async function showVersionLogs() {
 						OCS_DOWNLOAD_PAGE
 					)
 				]),
+				h('div', ['当前软件版本：', store.version]),
 				h('div', {
 					class: 'update-changelog-content',
 					innerHTML: marked.parse(changelog || '暂无更新日志'),
