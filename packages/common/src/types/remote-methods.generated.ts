@@ -118,6 +118,17 @@ export declare const methods: {
     }>;
     /** 清空 HTTP 磁盘缓存（siteId 为空时清空全部） */
     clearHttpCache: (siteId?: string) => void;
+    /**
+     * 读取 OCS 配置运行时的上次可用整包缓存。
+     * JS/CSS 使用同一缓存键和同一个序列化条目，避免跨版本拼接。
+     */
+    readOCSRuntimeCache: (indexUrl: string, styleUrl: string) => {
+        code: string;
+        css: string;
+        time: number;
+    } | undefined;
+    /** 仅在完整初始化成功后由渲染端调用，更新 OCS 配置运行时 Last Known Good */
+    writeOCSRuntimeCache: (indexUrl: string, styleUrl: string, code: string, css: string) => void;
     /** 网站图标缓存统计（条数 + 总字节数） */
     iconCacheStats: () => {
         count: number;

@@ -202,6 +202,36 @@ export const methods = {
 	httpCacheStatsBySite: () => httpCacheStatsBySite(),
 	/** 清空 HTTP 磁盘缓存（siteId 为空时清空全部） */
 	clearHttpCache: (siteId?: string) => clearHttpCache(siteId),
+	/**
+	 * 读取 OCS 配置运行时的上次可用整包缓存。
+	 * JS/CSS 使用同一缓存键和同一个序列化条目，避免跨版本拼接。
+	 */
+	readOCSRuntimeCache: (indexUrl: string, styleUrl: string) => {
+		const key = `ocs-config-runtime:${JSON.stringify([indexUrl, styleUrl])}`;
+		const entry = readHttpCache(key);
+		if (!entry) return undefined;
+		try {
+			const cached = JSON.parse(entry.body);
+			if (
+				cached?.version === 1 &&
+				cached?.indexUrl === indexUrl &&
+				cached?.styleUrl === styleUrl &&
+				typeof cached?.code === 'string' &&
+				cached.code.trim() &&
+				typeof cached?.css === 'string' &&
+				cached.css.trim()
+			) {
+				return { code: cached.code as string, css: cached.css as string, time: entry.time };
+			}
+		} catch {}
+		return undefined;
+	},
+	/** 仅在完整初始化成功后由渲染端调用，更新 OCS 配置运行时 Last Known Good */
+	writeOCSRuntimeCache: (indexUrl: string, styleUrl: string, code: string, css: string) => {
+		if (!code.trim() || !css.trim()) return;
+		const key = `ocs-config-runtime:${JSON.stringify([indexUrl, styleUrl])}`;
+		writeHttpCache(key, JSON.stringify({ version: 1, indexUrl, styleUrl, code, css }));
+	},
 	/** 网站图标缓存统计（条数 + 总字节数） */
 	iconCacheStats: () => iconCacheStats(),
 	/** 清空网站图标缓存（内存 + 磁盘） */

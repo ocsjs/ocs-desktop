@@ -27,7 +27,8 @@ export const webContentsWhitelist = [
 	'undo',
 	'redo',
 	'openDevTools',
-	'executeJavaScript'
+	'executeJavaScript',
+	'reload'
 ] as const;
 export const appWhitelist = ['getAppPath', 'getPath', 'getVersion'] as const;
 export const dialogWhitelist = ['showOpenDialog', 'showSaveDialog', 'showOpenDialogSync'] as const;

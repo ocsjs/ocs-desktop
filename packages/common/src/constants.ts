@@ -29,8 +29,8 @@ export const OCS_UPDATER = {
 
 /** OCS 脚本相关静态资源 */
 export const OCS_SCRIPT_RESOURCES = {
-	index: `${OCS_CDN}/index.js`,
-	easyUs: `${OCS_CDN}/easy-us.js`,
+	/** 桌面配置面板固定使用 v2 接口产物，避免 index.js 后续改动破坏旧版软件 */
+	index: `${OCS_CDN}/index.v2.js`,
 	style: `${OCS_CDN}/style.css`
 };
 

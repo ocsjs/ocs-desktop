@@ -5,10 +5,36 @@
 		<template v-if="state.err">
 			<div class="d-inline-block p-5 w-100">
 				<a-result
-					title="解析错误！请尝试重启软件"
+					title="OCS 配置加载失败"
 					:subtitle="'原因：' + state.err"
 					status="error"
 				>
+					<template #extra>
+						<a-space>
+							<a-button
+								v-if="!state.needsReload"
+								type="primary"
+								@click="retryOCS"
+							>
+								重试
+							</a-button>
+							<a-button
+								v-else
+								type="primary"
+								:loading="state.reloading"
+								@click="reloadRenderer(false)"
+							>
+								重新加载在线版本
+							</a-button>
+							<a-button
+								v-if="state.needsReload && state.cacheAvailable && state.runtimeSource !== 'cache'"
+								:loading="state.reloading"
+								@click="reloadRenderer(true)"
+							>
+								使用上次可用版本
+							</a-button>
+						</a-space>
+					</template>
 				</a-result>
 			</div>
 		</template>
@@ -20,6 +46,13 @@
 
 		<template v-else>
 			<div class="bg-white pb-2 ocs-configs-bar">
+				<a-alert
+					v-if="state.warning"
+					type="warning"
+					class="mb-2"
+				>
+					{{ state.warning }}
+				</a-alert>
 				<a-alert class="mb-2">
 					<span
 						v-html="
@@ -100,8 +133,22 @@ import { store as AppStore } from '../store/index';
 import { t } from '../utils/langs';
 import { themeState } from '../utils';
 import { OCS_SCRIPT_RESOURCES } from '@ocs-desktop/common/web';
-import * as EasyUS from 'easy-us';
 import type { Project } from 'easy-us';
+import {
+	loadOCSRuntimeResources,
+	readOCSRuntimeCache,
+	saveOCSRuntimeCache,
+	type OCSRuntimeResources
+} from '../utils/ocs-runtime';
+
+type EasyUSRuntime = typeof import('easy-us');
+type OCSRuntime = {
+	EasyUS: EasyUSRuntime;
+	definedProjects: () => Project[];
+	$elements: EasyUSRuntime['$elements'];
+};
+
+const RUNTIME_PREFERENCE_KEY = 'ocs-configs:runtime-preference';
 
 const props = defineProps<{
 	store: object;
@@ -123,6 +170,14 @@ const state = reactive({
 	loading: false,
 	/** 是否报错 */
 	err: '',
+	/** 缓存降级及恢复提示 */
+	warning: '',
+	/** 当前运行时来源 */
+	runtimeSource: undefined as 'network' | 'cache' | undefined,
+	/** 已执行过远程代码时，必须通过重载获得干净全局环境 */
+	needsReload: false,
+	cacheAvailable: false,
+	reloading: false,
 	/** 当前选中的 ocs project */
 	projects: [] as Project[],
 	watchStopHandle: undefined as WatchStopHandle | undefined,
@@ -204,10 +259,11 @@ let initialized = false;
 state.watchStopHandle = watch(
 	store,
 	() => {
-		emits('update:store', store.value);
+		// 初始化在临时副本上进行；真实 store 仅在完整成功后提交一次。
 		if (!initialized) {
 			return;
 		}
+		emits('update:store', store.value);
 		configDirty = true;
 		if (!AppStore.render.setting.ocs.openSync) {
 			AppStore.render.setting.ocs.openSync = true;
@@ -226,6 +282,7 @@ function notifySyncedOnLeave() {
 
 let wrapper = null as HTMLElement | null;
 let root = null as ShadowRoot | null;
+let activeRuntime: OCSRuntime | undefined;
 /** easy-us 内部元素根节点的宿主元素 */
 const shadowHostEl = ref<HTMLElement>();
 
@@ -275,8 +332,10 @@ function createScriptPanel(namespace: string) {
 	if (!script) {
 		return undefined;
 	}
-	// @ts-ignore
-	const EUS = globalThis.EUS as typeof import('easy-us');
+	const EUS = activeRuntime?.EasyUS;
+	if (!EUS) {
+		return undefined;
+	}
 	const { $ui, $store } = EUS;
 	return $ui.scriptPanel(script, $store) as unknown as HTMLElement;
 }
@@ -332,10 +391,15 @@ function mountShadowWrapper() {
  * 超时后脚本顶层同步代码已执行（UMD 全局对象已挂载），不影响后续初始化。
  */
 async function executeScript(code: string, name: string) {
-	await Promise.race([
-		bridge.webContents.executeJavaScript(code),
-		new Promise((resolve, reject) => setTimeout(() => reject(new Error(`${name} 执行超时（15s）`)), 15 * 1000))
-	]);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((resolve, reject) => {
+		timer = setTimeout(() => reject(new Error(`${name} 执行超时（15s）`)), 15 * 1000);
+	});
+	try {
+		await Promise.race([bridge.webContents.executeJavaScript(code), timeout]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**
@@ -354,64 +418,149 @@ function watchStrayModalMasks() {
 	};
 }
 
-/**
- * 挂载 easy-us 到全局：固定版本经 package.json 依赖随包分发（不再远程加载），
- * OCS 脚本（UMD）与面板均经 globalThis.EUS 访问；展开为普通对象，允许 OCS 脚本向其写入属性。
- */
-function mountEasyUsGlobal() {
-	// @ts-ignore
-	if (globalThis.EUS === undefined) {
-		// @ts-ignore
-		globalThis.EUS = { ...EasyUS };
+function cloneConfig(config: object): Record<string, any> {
+	return JSON.parse(JSON.stringify(config));
+}
+
+/** 原地替换配置，保留 Vue 与父组件持有的对象引用。 */
+function replaceConfig(target: object, source: Record<string, any>) {
+	const record = target as Record<string, any>;
+	for (const key of Object.keys(record)) {
+		delete record[key];
+	}
+	for (const key of Object.keys(source)) {
+		Object.defineProperty(record, key, { value: source[key], writable: true, enumerable: true, configurable: true });
 	}
 }
 
-async function loadOCS() {
-	state.loading = true;
-	emits('loading');
-	// 加载期间的内部写入（配置代理初始化等）不视为用户修改
-	initialized = false;
-	const stopMaskWatch = watchStrayModalMasks();
+function consumeRuntimePreference() {
 	try {
-		// easy-us 为本地依赖，先行挂载供 OCS 脚本执行时引用
-		mountEasyUsGlobal();
+		const preference = sessionStorage.getItem(RUNTIME_PREFERENCE_KEY);
+		sessionStorage.removeItem(RUNTIME_PREFERENCE_KEY);
+		return preference === 'cache';
+	} catch {
+		return false;
+	}
+}
 
-		// 提前创建 easy-us 元素根节点并指派 $elements.root：
-		// 防止 OCS 脚本初始化期间触发的弹窗/遮罩误入 document.body（全屏遮挡且无法点击）
-		// @ts-ignore
-		const EarlyEUS = globalThis.EUS as typeof import('easy-us');
-		wrapper = wrapper || EarlyEUS.h('div');
+function assertOCSRuntime(value: any): asserts value is OCSRuntime {
+	const EUS = value?.EasyUS;
+	const capabilities: [string, boolean][] = [
+		['OCS.definedProjects', typeof value?.definedProjects === 'function'],
+		['OCS.$elements', typeof value?.$elements === 'object'],
+		['OCS.EasyUS', typeof EUS === 'object' && EUS !== null],
+		['EasyUS.$elements', typeof EUS?.$elements === 'object'],
+		['EasyUS.$store', typeof EUS?.$store === 'object'],
+		['EasyUS.$ui.scriptPanel', typeof EUS?.$ui?.scriptPanel === 'function'],
+		['EasyUS.h', typeof EUS?.h === 'function'],
+		['EasyUS.definedCustomElements', Array.isArray(EUS?.definedCustomElements)],
+		['EasyUS.MemoryStoreProvider._source', typeof EUS?.MemoryStoreProvider?._source === 'object'],
+		['EasyUS.$.createConfigProxy', typeof EUS?.$?.createConfigProxy === 'function'],
+		['EasyUS.$.loadCustomElements', typeof EUS?.$?.loadCustomElements === 'function']
+	];
+	const missing = capabilities.filter(([, valid]) => !valid).map(([name]) => name);
+	if (missing.length) {
+		throw new Error(`OCS 运行时能力不完整：${missing.join('、')}`);
+	}
+}
+
+async function hasRuntimeCache(indexUrl: string, styleUrl: string) {
+	try {
+		return Boolean(await readOCSRuntimeCache(indexUrl, styleUrl));
+	} catch {
+		return false;
+	}
+}
+
+/** 执行过候选代码后只能在新 renderer 中切换版本，避免全局对象和 Custom Elements 交叉污染。 */
+async function reloadRenderer(preferCache: boolean) {
+	if (state.reloading) return;
+	state.reloading = true;
+	try {
+		if (preferCache) {
+			sessionStorage.setItem(RUNTIME_PREFERENCE_KEY, 'cache');
+		} else {
+			sessionStorage.removeItem(RUNTIME_PREFERENCE_KEY);
+		}
+		await bridge.webContents.reload();
+	} catch (error) {
+		state.reloading = false;
+		state.err = `重新加载失败：${String(error)}`;
+	}
+}
+
+function retryOCS() {
+	if (state.needsReload) {
+		reloadRenderer(false);
+	} else {
+		loadOCS();
+	}
+}
+
+let loadPromise: Promise<void> | undefined;
+
+function loadOCS(): Promise<void> {
+	if (initialized || state.reloading) return Promise.resolve();
+	if (!loadPromise) {
+		loadPromise = performOCSLoad().finally(() => {
+			loadPromise = undefined;
+		});
+	}
+	return loadPromise;
+}
+
+async function performOCSLoad() {
+	const indexUrl = AppStore.scriptResources.index || OCS_SCRIPT_RESOURCES.index;
+	const styleUrl = OCS_SCRIPT_RESOURCES.style;
+	let snapshot: Record<string, any> = {};
+	let draft: Record<string, any> = {};
+	let resources: OCSRuntimeResources | undefined;
+	let executionAttempted = false;
+	let committed = false;
+
+	state.loading = true;
+	state.err = '';
+	state.warning = '';
+	state.cacheAvailable = false;
+	state.needsReload = false;
+	state.runtimeSource = undefined;
+	initialized = false;
+	emits('loading');
+	const stopMaskWatch = watchStrayModalMasks();
+
+	try {
+		snapshot = cloneConfig(store.value);
+		draft = cloneConfig(store.value);
+		// 原生 DOM 预建隔离根节点，不再为了创建节点而提前加载另一份 easy-us。
+		wrapper = wrapper || document.createElement('div');
 		root = root || wrapper.attachShadow({ mode: 'closed' });
-		EarlyEUS.$elements.root = root;
 
-		// @ts-ignore
-		if (globalThis.OCS === undefined) {
-			// 加载 OCS（开发者设置中可自定义脚本地址，留空用默认线上地址）
-			console.log('[OCSConfigs] 加载 OCS 脚本...');
-			const code = await bridge.methods.get(AppStore.scriptResources.index || OCS_SCRIPT_RESOURCES.index);
-			await executeScript(code, 'OCS 脚本');
+		resources = await loadOCSRuntimeResources(indexUrl, styleUrl, consumeRuntimePreference());
+		state.runtimeSource = resources.source;
+		if (resources.source === 'cache') {
+			const time = resources.cachedAt ? `（缓存时间：${new Date(resources.cachedAt).toLocaleString()}）` : '';
+			state.warning = `当前使用上次可用缓存${time}；配置同步功能仍可使用。`;
 		}
 
-		if (state.css === '') {
-			// 加载样式
-			console.log('[OCSConfigs] 加载样式...');
-			state.css = await bridge.methods.get(OCS_SCRIPT_RESOURCES.style);
+		if ((globalThis as any).OCS === undefined) {
+			console.log('[OCSConfigs] 加载同源 OCS/EasyUS 运行时...');
+			executionAttempted = true;
+			await executeScript(resources.code, 'OCS 脚本');
 		}
 
-		// @ts-ignore
-		const OCS = globalThis.OCS as typeof import('@ocsjs/script');
-		// @ts-ignore
-		const EUS = globalThis.EUS as typeof import('easy-us');
+		const OCS = (globalThis as any).OCS;
+		assertOCSRuntime(OCS);
+		activeRuntime = OCS;
+		const EUS = OCS.EasyUS;
+		// 兼容仍读取全局 EUS 的 OCS 代码，但别名必须指向同一个模块对象。
+		(globalThis as any).EUS = EUS;
+		EUS.$elements.root = root;
+		OCS.$elements.root = root;
+		state.css = resources.css;
 
 		const { MemoryStoreProvider, definedCustomElements, h, $ } = EUS;
-
-		// wrapper/root 已在脚本执行前创建（见上），此处仅同步 OCS 侧引用
-		OCS.$elements.root = root;
-
-		/** easy-us 内部元素（弹窗/消息）的样式注入一次即可 */
-		if (root && root.childNodes.length === 0) {
+		if (root.childNodes.length === 0) {
 			root.append(h('style', state.css));
-			/** 弹窗最大宽度 800px，高度超出 80vh 时内部滚动 */
 			root.append(
 				h(
 					'style',
@@ -421,59 +570,89 @@ async function loadOCS() {
 		}
 
 		console.log('[OCSConfigs] 初始化配置面板...');
-		loadCustomElements(definedCustomElements as any[]);
+		$.loadCustomElements(definedCustomElements as { new (): HTMLElement }[]);
+		// 先绑定临时副本，远程运行时的默认值写回和配置代理初始化不得污染真实配置。
+		MemoryStoreProvider._source.store = draft;
 
-		/** 双向绑定数据 */
-		MemoryStoreProvider._source.store = store.value;
-
-		// markRaw：easy-us 1.1.2 的配置代理在 get 时回写 script.cfg（存储优化），
-		// 若项目对象被 Vue 深度响应式包裹，回写会触发重渲染 → 渲染再读触发再写 → 无限循环冻结界面。
-		// 项目对象由 easy-us 自行渲染管理，无需 Vue 响应式；ocs.store 保持响应式以维持持久化链路。
-		state.projects = markRaw(OCS.definedProjects());
+		// 项目对象交给 easy-us 管理，禁止 Vue 深度代理引发配置代理读/写回声和界面冻结。
+		const projects = OCS.definedProjects();
+		if (!Array.isArray(projects) || projects.length === 0) {
+			throw new Error('OCS.definedProjects() 未返回可用项目');
+		}
+		state.projects = markRaw(projects);
 		emits('update:project', state.projects as Project[]);
 
-		// 为脚本创建配置代理（cfg 读写与 $store 双向同步，支撑 notes/slot 等 cfg 联动）。
-		// easy-us ≥1.1.2 已修复代理回声重入循环（监听器直写 rawCfg，不再经 set 陷阱重入）与
-		// notes 监听累积泄漏，此处恢复启用；面板对象仍 markRaw 阻断 Vue 响应式干扰。
 		for (const project of state.projects) {
 			for (const key in project.scripts) {
 				if (Object.prototype.hasOwnProperty.call(project.scripts, key)) {
 					const script = project.scripts[key];
-					script.cfg = Object.keys(script.cfg).length === 0 ? $.createConfigProxy(script) : script.cfg;
+					script.cfg = Object.keys(script.cfg || {}).length === 0 ? $.createConfigProxy(script) : script.cfg;
 				}
 			}
 		}
 
-		if (state.projects.length) {
-			// 打开界面时默认选中 pin_projects（如「通用」），找不到则回退到首个项目
-			const preferred = state.projects.find((p) => p.name === state.pin_projects);
-			AppStore.render.setting.ocs.currentProjectName = (preferred || state.projects[0]).name;
-		}
-	} catch (err) {
-		state.err = String(err);
-		console.error(err);
-		emits('error', String(err));
-	} finally {
-		stopMaskWatch();
-	}
+		const preferred = state.projects.find((p) => p.name === state.pin_projects);
+		AppStore.render.setting.ocs.currentProjectName = (preferred || state.projects[0]).name;
 
-	state.loading = false;
-	emits('loaded');
-	nextTick(() => {
+		// 先渲染真实面板作为冒烟检查，通过后才提交配置并更新 Last Known Good。
+		state.loading = false;
+		await nextTick();
 		mountShadowWrapper();
-		// 加载后 DOM 已重建（原面板随之销毁），自动展开第一项配置
 		expandFirstScript();
-		// 加载完成后的 store 变更才视为用户修改（自动开启同步的判定起点）
+		const first = visibleScripts.value[0];
+		if (first?.namespace) {
+			const host = panelHosts.get(first.namespace);
+			if (!host?.shadowRoot?.querySelector('script-panel-element')) {
+				throw new Error(`配置面板冒烟渲染失败：${first.namespace}`);
+			}
+		}
+
+		// 从首次修改真实 store 起就允许 catch 恢复快照，覆盖提交中途异常。
+		committed = true;
+		replaceConfig(store.value, draft);
+		MemoryStoreProvider._source.store = store.value;
+		// 等待本次提交触发的 Vue watcher 在 initialized=false 下排空，避免默认值写回误开同步。
+		await nextTick();
 		initialized = true;
-	});
+		emits('update:store', store.value);
+
+		try {
+			await saveOCSRuntimeCache(indexUrl, styleUrl, resources);
+		} catch (cacheError) {
+			// 缓存不可写不应让已经可用的配置界面进入错误态。
+			console.warn('[OCSConfigs] 上次可用缓存写入失败', cacheError);
+		}
+	} catch (error) {
+		if (committed) {
+			replaceConfig(store.value, snapshot);
+		}
+		initialized = false;
+		activeRuntime = undefined;
+		state.projects = [];
+		state.css = '';
+		state.err = error instanceof Error ? error.message : String(error);
+		state.needsReload = executionAttempted || Boolean((globalThis as any).OCS);
+		state.cacheAvailable = await hasRuntimeCache(indexUrl, styleUrl);
+		emits('update:project', []);
+		console.error('[OCSConfigs] 配置运行时初始化失败', error);
+		emits('error', state.err);
+	} finally {
+		state.loading = false;
+		stopMaskWatch();
+		emits('loaded');
+	}
 }
 
 onMounted(() => {
-	nextTick(loadOCS);
+	nextTick(() => {
+		loadOCS();
+	});
 });
 
 onActivated(() => {
-	nextTick(loadOCS);
+	nextTick(() => {
+		loadOCS();
+	});
 });
 
 onDeactivated(() => {
@@ -488,31 +667,6 @@ onUnmounted(() => {
 	// 设置页内切换子菜单（脚本配置面板被卸载）
 	notifySyncedOnLeave();
 });
-
-/** 加载自定义元素 */
-function loadCustomElements(elements: { new (): HTMLElement }[]) {
-	for (const element of elements) {
-		const name = resolveCustomElementName(element, '-');
-		// 不能重复加载
-		if (customElements.get(name) === undefined) {
-			customElements.define(name, element);
-		}
-	}
-}
-
-/**
- * 将每个驼峰前面添加目标字符串，用于自定义元素名的转换
- * @param el  自定义元素
- * @param target 目标字符串
- */
-function resolveCustomElementName<T extends HTMLElement = HTMLElement>(el: { new (): T }, target: string) {
-	return el.name
-		.replace(/([A-Z])/g, target + '$1')
-		.toLowerCase()
-		.split(target)
-		.slice(1)
-		.join(target);
-}
 </script>
 
 <style scoped lang="less">
@@ -571,7 +725,6 @@ function resolveCustomElementName<T extends HTMLElement = HTMLElement>(el: { new
 	flex: 1;
 	min-width: 0;
 	overflow: overlay;
-	padding-right: 8px;
 }
 
 /** 暗色模式：配置栏背景与侧边栏适配 */
@@ -598,5 +751,7 @@ body[arco-theme='dark'] {
 
 :deep(.arco-collapse-item-content) {
 	background-color: white;
+	padding-right: 0px;
+	padding-left: 0px;
 }
 </style>
