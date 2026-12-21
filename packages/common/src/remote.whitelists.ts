@@ -18,7 +18,7 @@ export const fsWhitelist = [
 	'mkdirSync'
 ] as const;
 export const pathWhitelist = ['join', 'resolve', 'sep'] as const;
-export const osWhitelist = ['platform', 'release', 'cpus', 'freemem', 'totalmem'] as const;
+export const osWhitelist = ['platform', 'arch', 'release', 'cpus', 'freemem', 'totalmem'] as const;
 export const winWhitelist = ['setTitle', 'setAlwaysOnTop', 'setTitleBarOverlay'] as const;
 export const webContentsWhitelist = [
 	'copy',
