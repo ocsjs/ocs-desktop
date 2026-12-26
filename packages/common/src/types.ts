@@ -8,16 +8,19 @@ import type { Cookie, LaunchOptions } from 'playwright-core';
 import type { AutomationScript } from './scripts/script';
 import type { Config } from './scripts/interface';
 import type { UpdateInformationResource } from './api';
+import type { DEFAULT_APP_STORE } from './defaults';
 
 /** 生成产物（remote-methods.generated.ts）所需的类型转发 */
 export type { ValidBrowser } from './interface';
 export type { SystemScriptPhase } from './scripts/script';
 
-/** 应用持久化存储结构（主进程 electron-store 与渲染进程共享） */
-export interface AppStore {
+/** 应用持久化存储结构（主进程 electron-store 与渲染进程共享）。
+ *  静态默认值字段（window/server/updater/scriptResources）由 DEFAULT_APP_STORE 自动推导，
+ *  运行时字段（name/version/paths/render）显式声明 */
+export type AppStore = typeof DEFAULT_APP_STORE & {
 	name: string;
 	version: string;
-	/** 路径数据 */
+	/** 路径数据（依赖 Electron 运行时，仅主进程计算） */
 	paths: {
 		'app-path': string;
 		'user-data-path': string;
@@ -31,41 +34,9 @@ export interface AppStore {
 		/** 加载拓展路径 */
 		extensionsFolder: string;
 	};
-	/** 窗口设置 */
-	window: {
-		/** 窗口置顶 */
-		alwaysOnTop: boolean;
-		/** 开机自启 */
-		autoLaunch: boolean;
-		/** 后台运行：关闭窗口时自动隐藏到系统托盘，浏览器保持运行 */
-		hideToTrayOnClose: boolean;
-	};
-	/** 本地服务器数据 */
-	server: {
-		port: number;
-		authToken: string;
-	};
-	/** 更新设置（测试/调试用途，正式用户留空即为线上默认） */
-	updater: {
-		/** 自定义更新源目录（latest.yml 所在 URL），留空使用构建时 publish.url 默认源 */
-		feedUrl: string;
-		/** 自定义软件信息接口 URL（更新日志来源），留空使用默认 ocs-app-infos.json */
-		infosUrl: string;
-		/** 允许降级/同版本覆盖安装（重复测试用，对应 electron-updater allowDowngrade） */
-		allowDowngrade: boolean;
-		/** 强制指定内置浏览器下载源（'' 默认按优先级降级；npmmirror/official/ocs-cdn 用于测试下载链路） */
-		chromeSource: string;
-		/** 手动 HTTP 代理（如 http://127.0.0.1:7890），优先级高于系统代理自动检测；留空走自动检测 */
-		proxyUrl: string;
-	};
-	/** 脚本资源覆盖（开发者设置-脚本调试，留空使用默认线上地址 OCS_SCRIPT_RESOURCES） */
-	scriptResources: {
-		/** OCS index 脚本地址 */
-		index: string;
-	};
 	/** 渲染进程数据（磁盘上可能为加密后的字符串，由主进程解密） */
 	render: { [x: string]: any };
-}
+};
 
 /** 用户脚本通用信息（搜索/详情接口归一化后的结构） */
 export interface CommonUserScript {

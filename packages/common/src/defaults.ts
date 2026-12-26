@@ -9,12 +9,15 @@
  * 字段说明以 JSDoc 直接写在值定义上方，IDE 悬停与类型推导共享同一处注释。
  */
 import { DEFAULT_BROWSER_LOCALE, DEFAULT_SERVER_PORT } from './constants';
-import type { AppStore, BrowserLanguage, StoreUserScript } from './types';
+import type { BrowserLanguage, StoreUserScript } from './types';
 
-/** 非 Electron 运行时字段的静态默认配置（运行时 name/version/paths 由主进程计算） */
+/** 非 Electron 运行时字段的静态默认配置（运行时 name/version/paths 由主进程计算）。
+ *  AppStore 的静态字段类型由此对象推导（见 types.ts），字段说明以 JSDoc 写在值定义上方 */
 export const DEFAULT_APP_STORE = {
 	window: {
+		/** 窗口置顶 */
 		alwaysOnTop: false,
+		/** 开机自启 */
 		autoLaunch: false,
 		/** 后台运行：关闭窗口时自动隐藏到系统托盘，浏览器保持运行（默认关闭） */
 		hideToTrayOnClose: false
@@ -36,11 +39,12 @@ export const DEFAULT_APP_STORE = {
 		/** 手动 HTTP 代理（留空走系统代理自动检测） */
 		proxyUrl: ''
 	},
+	/** 脚本资源覆盖（开发者设置-脚本调试，留空使用默认线上地址 OCS_SCRIPT_RESOURCES） */
 	scriptResources: {
 		/** OCS index 脚本地址 */
 		index: ''
 	}
-} satisfies Omit<AppStore, 'name' | 'version' | 'paths' | 'render'>;
+};
 
 /**
  * 渲染进程数据（render）的默认值工厂，同时作为 WebStore 类型的推导来源。
