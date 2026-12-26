@@ -74,9 +74,13 @@ export function activeIpcRenderListener() {
 	});
 
 	// 检测到新版本
-	onRendererEvent('detect-new-app-version', (new_version) => {
+	onRendererEvent('detect-new-app-version', (new_version, manual) => {
 		console.log('detect-new-app-version', new_version);
 		if (!new_version) {
+			return;
+		}
+		// 关闭自动更新后不再弹出更新通知；仅用户主动点击「检查更新」时放行
+		if (store.updater.autoUpdate === false && !manual) {
 			return;
 		}
 		ensureUpdaterChangelogStyle();

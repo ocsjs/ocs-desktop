@@ -312,8 +312,8 @@ export interface IpcEventMap {
 	'system-theme-change': [dark: boolean];
 	/** 更新包下载进度（electron-updater download-progress，参数对齐 download 格式） */
 	'update-download': [bytesPerSecond: number, totalLength: number, transferred: number];
-	/** 检测到新版本（含更新日志 markdown） */
-	'detect-new-app-version': [info: UpdateInformationResource];
+	/** 检测到新版本（含更新日志 markdown；manual 标记用户主动检查更新，关闭自动更新后仅放行手动检查） */
+	'detect-new-app-version': [info: UpdateInformationResource, manual?: boolean];
 	/** 在软件内定位显示指定浏览器（本地服务 HTTP 接口触发） */
 	'show-browser-in-app': [uid: string];
 	/** 系统关联/拖入打开文件（未找到文件参数时为 undefined） */

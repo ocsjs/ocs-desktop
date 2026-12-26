@@ -144,7 +144,8 @@ function bootstrap() {
 				window.webContents.once('did-finish-load', () => {
 					setTimeout(() => {
 						// 因为需要对渲染进程发送信息，所以要在显示完成后开始监听
-						if (app.isPackaged) {
+						// 关闭「软件自动更新」后跳过启动自动检查，不接收更新通知与提示
+						if (app.isPackaged && StoreData.get().updater?.autoUpdate !== false) {
 							task('软件更新', () => updater());
 						}
 					}, 1000);

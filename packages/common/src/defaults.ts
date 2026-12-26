@@ -28,6 +28,8 @@ export const DEFAULT_APP_STORE = {
 		authToken: ''
 	},
 	updater: {
+		/** 软件自动更新：开启时启动自动检查并提示新版本；关闭后不再接收更新通知与自动更新提示（仍可手动检查更新） */
+		autoUpdate: true,
 		/** 自定义更新源目录（latest.yml 所在 URL），留空使用构建时 publish.url 默认源 */
 		feedUrl: '',
 		/** 自定义软件信息接口 URL（更新日志来源），留空使用默认 ocs-app-infos.json */

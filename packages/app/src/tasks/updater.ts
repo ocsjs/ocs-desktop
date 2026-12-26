@@ -31,6 +31,13 @@ function isChannelNotFoundError(err: unknown): boolean {
 let listening = false;
 /** 最近一次检测到的更新信息（mac 引导式更新需要其中的安装包文件名，见 downloadMacUpdateAndGuide） */
 let lastUpdateInfo: UpdateInfo | undefined;
+/** 当前是否处于用户手动触发的检查更新流程（关闭自动更新后，仍允许手动检查展示更新提示） */
+let manualCheck = false;
+
+/** 是否允许自动检查更新与自动弹出更新提示（兼容旧配置：未设置时默认开启） */
+function isAutoUpdateEnabled(): boolean {
+	return StoreData.get().updater?.autoUpdate !== false;
+}
 
 function listenUpdaterEvents() {
 	if (listening) {
@@ -39,10 +46,20 @@ function listenUpdaterEvents() {
 	listening = true;
 
 	autoUpdater.on('update-available', async (info) => {
+		// 事件触发时先捕获手动标记，随后拉取日志期间用户可能切换开关，以触发时刻为准
+		const isManual = manualCheck;
+		if (!isAutoUpdateEnabled() && !isManual) {
+			logger.info('软件自动更新已关闭，忽略新版本通知', info.version);
+			return;
+		}
 		logger.info('检测到新版本', info.version);
 		lastUpdateInfo = info;
 		/** 更新日志取自随三件套上传的 CHANGELOG.md，按版本区间截取为 markdown */
 		const markdown = await resolveChangelogMarkdown(info.version, app.getVersion());
+		if (!isAutoUpdateEnabled() && !isManual) {
+			logger.info('拉取更新日志期间已关闭自动更新，跳过更新提示', info.version);
+			return;
+		}
 		moveWindowToTop();
 		const newVersion: UpdateInformationResource = {
 			tag: info.version,
@@ -50,7 +67,7 @@ function listenUpdaterEvents() {
 			description: { feat: [], fix: [], other: [] },
 			url: ''
 		};
-		sendToRenderer(getCurrentWebContents(), 'detect-new-app-version', newVersion);
+		sendToRenderer(getCurrentWebContents(), 'detect-new-app-version', newVersion, isManual);
 	});
 
 	autoUpdater.on('download-progress', (progress) => {
@@ -86,6 +103,11 @@ function listenUpdaterEvents() {
 		// latest.yml 未发布（404）属正常状态，静默处理仅记录日志
 		if (isChannelNotFoundError(err)) {
 			logger.info('未发现已发布的更新文件（latest.yml 404），跳过本次检查');
+			return;
+		}
+		// 关闭自动更新后不弹更新错误框打扰用户；手动检查仍保留错误反馈
+		if (!isAutoUpdateEnabled() && !manualCheck) {
+			logger.info('软件自动更新已关闭，忽略更新错误', String(err));
 			return;
 		}
 		logger.error('更新失败', err);
@@ -162,7 +184,7 @@ function applyUpdaterConfig() {
 	}
 }
 
-export async function updater(config?: AppStore['updater']) {
+export async function updater(config?: AppStore['updater'], manual = false) {
 	listenUpdaterEvents();
 	/**
 	 * 渲染层手动检查更新时会携带最新配置（持久化防抖可能尚未落盘），
@@ -172,7 +194,13 @@ export async function updater(config?: AppStore['updater']) {
 		StoreData.set('updater', config);
 	}
 	applyUpdaterConfig();
-	logger.info('检查更新', { version: app.getVersion() });
+	// 每次检查开始时刷新手动标记（启动自动检查会复位为 false）
+	manualCheck = manual;
+	if (!manual && !isAutoUpdateEnabled()) {
+		logger.info('软件自动更新已关闭，跳过启动自动检查');
+		return undefined;
+	}
+	logger.info('检查更新', { version: app.getVersion(), manual });
 	// 弱网模式：3s 探测失败直接跳过更新检测，避免 checkForUpdates 在弱网下长时间挂起
 	if (!(await NetUtils.probeNetwork())) {
 		logger.info('弱网模式，跳过本次更新检测');

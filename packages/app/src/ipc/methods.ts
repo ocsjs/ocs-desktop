@@ -138,8 +138,8 @@ export const methods = {
 	/** 读取系统当前是否为深色主题（nativeTheme.themeSource 默认 system，跟随 OS） */
 	getSystemDark: () => nativeTheme.shouldUseDarkColors,
 	updateApp: () => updateApp(),
-	/** 手动检查更新（设置页「更新设置」卡片使用），返回当前/最新版本与是否有更新 */
-	checkUpdate: (config?: AppStore['updater']) => updater(config),
+	/** 手动检查更新（设置页「软件更新」卡片使用），返回当前/最新版本与是否有更新；手动检查始终放行更新提示 */
+	checkUpdate: (config?: AppStore['updater']) => updater(config, true),
 	/** 隐藏主窗口到系统托盘（后台运行） */
 	hideToTray: () => hideToTray(),
 	/** 程序化退出（置位 isQuitting 后 app.exit，绕过「隐藏到托盘」） */

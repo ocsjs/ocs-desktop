@@ -56,7 +56,7 @@ export declare const methods: {
     /** 读取系统当前是否为深色主题（nativeTheme.themeSource 默认 system，跟随 OS） */
     getSystemDark: () => boolean;
     updateApp: () => Promise<void>;
-    /** 手动检查更新（设置页「更新设置」卡片使用），返回当前/最新版本与是否有更新 */
+    /** 手动检查更新（设置页「软件更新」卡片使用），返回当前/最新版本与是否有更新；手动检查始终放行更新提示 */
     checkUpdate: (config?: AppStore['updater']) => Promise<{
         current: string;
         latest: string;

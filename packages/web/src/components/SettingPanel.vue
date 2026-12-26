@@ -80,25 +80,6 @@
 					</template>
 				</a-select>
 			</Description>
-
-			<Description label="检查更新">
-				<a-space size="medium">
-					<a-button
-						size="small"
-						@click="showVersionLogs"
-					>
-						更新日志
-					</a-button>
-					<a-button
-						type="primary"
-						size="small"
-						:loading="checkingUpdate"
-						@click="onCheckUpdate"
-					>
-						检查更新
-					</a-button>
-				</a-space>
-			</Description>
 		</a-card>
 
 		<a-card :body-style="{ paddingLeft: '32px' }">
@@ -342,6 +323,41 @@
 			</div>
 		</a-card>
 
+		<a-card :body-style="{ paddingLeft: '32px' }">
+			<template #title>
+				<span class="card-title-icon">🔄</span>
+				软件更新
+			</template>
+
+			<Description label="软件自动更新">
+				<a-tooltip content="开启后自动检查新版本并提示更新；关闭后不再接收更新通知和自动更新提示，仍可手动检查更新">
+					<a-switch
+						:model-value="store.updater.autoUpdate !== false"
+						@change="onAutoUpdateChange"
+					/>
+				</a-tooltip>
+			</Description>
+
+			<Description label="检查更新">
+				<a-space size="medium">
+					<a-button
+						size="small"
+						@click="showVersionLogs"
+					>
+						更新日志
+					</a-button>
+					<a-button
+						type="primary"
+						size="small"
+						:loading="checkingUpdate"
+						@click="onCheckUpdate"
+					>
+						检查更新
+					</a-button>
+				</a-space>
+			</Description>
+		</a-card>
+
 		<!-- 自定义导航页网站管理弹窗 -->
 		<a-modal
 			v-model:visible="customSiteModalVisible"
@@ -512,7 +528,7 @@ import { checkBrowserCaches } from '../utils/browser';
 import { bridge } from '../utils/bridge';
 import { CACHEABLE_SITES } from '@ocs-desktop/common/web';
 import { SunMoonIcon, SunIcon, MoonIcon, CircleHelpIcon, FolderIcon } from 'lucide-vue-next';
-import { Message } from '@arco-design/web-vue';
+import { Message, Modal } from '@arco-design/web-vue';
 
 const shell = bridge.shell;
 
@@ -694,6 +710,27 @@ function removeCustomSite(index: number) {
 	if (customSiteForm.editingIndex === index) {
 		resetCustomSiteForm();
 	}
+}
+
+/**
+ * 「软件自动更新」开关变更：关闭前先二次确认，避免用户误关后长期无法收到重要版本更新提示。
+ * 使用受控 model-value + @change：用户取消时开关保持开启状态。
+ */
+function onAutoUpdateChange(enabled: string | number | boolean) {
+	if (enabled !== false) {
+		store.updater.autoUpdate = true;
+		return;
+	}
+	Modal.confirm({
+		title: '关闭软件自动更新？',
+		content:
+			'关闭后软件将不再自动检查新版本，也不会弹出更新通知和自动更新提示，可能错过重要功能与问题修复。\n如需更新，可随时在「软件更新」中手动点击「检查更新」。',
+		okText: '确认关闭',
+		cancelText: '取消',
+		onOk: () => {
+			store.updater.autoUpdate = false;
+		}
+	});
 }
 
 /** 手动检查更新（沿用当前更新源与代理配置，最新配置直接随请求发送） */
