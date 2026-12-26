@@ -67,6 +67,28 @@ export interface AppStore {
 	render: { [x: string]: any };
 }
 
+/** 用户脚本通用信息（搜索/详情接口归一化后的结构） */
+export interface CommonUserScript {
+	id: number;
+	url: string;
+	name: string;
+	code_url: string;
+	license: string;
+	version: string;
+	description: string;
+	authors: {
+		name: string;
+		url: string;
+		avatar?: string;
+	}[];
+	/** 评分 */
+	ratings: number;
+	daily_installs: number;
+	total_installs: number;
+	create_time: number;
+	update_time: number;
+}
+
 /** 用户脚本（渲染进程持久化结构） */
 export interface UserScripts {
 	id: number;
@@ -87,6 +109,9 @@ export interface UserScripts {
 	/** 脚本信息上次更新时间（最新版本、描述等信息），0 表示从未更新 */
 	lastInfoUpdateTime?: number;
 }
+
+/** 渲染进程持久化的用户脚本（含可选的接口元数据） */
+export type StoreUserScript = { info?: CommonUserScript } & Omit<UserScripts, 'info'>;
 
 /** 自动化脚本的纯数据形态（跨进程传输时丢失方法/事件，仅保留数据字段） */
 export type RawAutomationScript = Pick<AutomationScript, 'configs' | 'name' | 'icon' | 'needOCR'>;

@@ -313,11 +313,10 @@
 import { ref } from 'vue';
 import Description from '../Description.vue';
 import Path from '../Path.vue';
-import { store, DEFAULT_RENDER } from '../../store';
+import { store, initStore } from '../../store';
 import { OCS_UPDATER, OCS_API, OCS_SCRIPT_RESOURCES } from '@ocs-desktop/common/web';
 import { bridge } from '../../utils/bridge';
 import { CircleHelpIcon } from 'lucide-vue-next';
-import cloneDeep from 'lodash/cloneDeep';
 import { forceClearBrowserCache } from '../../utils/browser';
 import { Folder } from '../../fs/folder';
 import { Browser } from '../../fs/browser';
@@ -340,16 +339,12 @@ function setSystemScriptEnabled(name: string, enabled: boolean) {
 	store.render.setting.dev.systemScripts[name] = enabled;
 }
 
-/** 重置设置 */
+/** 重置设置（主进程原子完成默认值重建与落盘；渲染端仅触发并提示重启） */
 async function reset() {
-	// 仅重置软件设置为默认值，保留浏览器分身、脚本、路径等用户数据
-	store.render.setting = cloneDeep(DEFAULT_RENDER.setting);
-	store.window = { alwaysOnTop: false, autoLaunch: false, hideToTrayOnClose: false };
-	// 同步保存，确保重置落盘后再重启（不依赖关闭流程的保存时序，避免强制退出时丢失）
-	// 加密受开发者设置「数据加密」开关控制（重置会恢复默认开启）
-	const shouldEncrypt =
-		store.render.setting.dev?.dataEncryption !== false && (await bridge.methods.isEncryptionAvailable());
-	await bridge.methods.saveStore(JSON.stringify(store), shouldEncrypt);
+	await bridge.methods.resetSettings();
+	// 立即回读主进程重置结果，使内存 store 与磁盘一致：
+	// 否则 App.vue 的深度 watcher 可能在重启前把旧的整树 saveStore 写回，覆盖刚重置的配置
+	await initStore();
 	// dev 感知重启：pnpm dev 下提示手动重跑终端（见 utils/restart.ts）
 	restartAppGuarded('设置已重置，需重启软件后生效。');
 }

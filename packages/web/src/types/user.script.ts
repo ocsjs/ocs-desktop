@@ -1,28 +1,9 @@
-import { StoreUserScript } from '../store';
+import type { StoreUserScript } from '@ocs-desktop/common/web';
+
+export type { CommonUserScript, StoreUserScript } from '@ocs-desktop/common/web';
 
 export type ScriptSearchEngineType = 'greasyfork' | 'scriptcat';
 export type ScriptSourceType = 'unknown' | 'official' | ScriptSearchEngineType;
-
-export interface CommonUserScript {
-	id: number;
-	url: string;
-	name: string;
-	code_url: string;
-	license: string;
-	version: string;
-	description: string;
-	authors: {
-		name: string;
-		url: string;
-		avatar?: string;
-	}[];
-	/** 评分 */
-	ratings: number;
-	daily_installs: number;
-	total_installs: number;
-	create_time: number;
-	update_time: number;
-}
 
 export interface GreasyForkUserScript {
 	id: number;

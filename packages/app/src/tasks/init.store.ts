@@ -3,7 +3,6 @@
 import { app, dialog } from 'electron';
 import { existsSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { OriginalAppStore, StoreData } from '../store';
-import { valid, coerce, clean, gt, SemVer } from 'semver';
 import defaultsDeep from 'lodash/defaultsDeep';
 import { Logger } from '../logger';
 import path from 'path';
@@ -17,29 +16,24 @@ export function initStore() {
 	const version = StoreData.get().version;
 	logger.log('version', version);
 
-	if (typeof version === 'string') {
-		// 当前app版本
-		const appVersion = parseVersion(app.getVersion());
-		// 本地存储的app版本
-		const originVersion = parseVersion(version);
-		// 是否需要更新设置
-		if (gt(appVersion, originVersion)) {
-			StoreData.replaceAll(defaultsDeep(StoreData.get(), OriginalAppStore));
-		}
-	}
-	//  初始化
-	else {
+	if (typeof version !== 'string') {
+		// 首次初始化：保留已有 render（密文/明文），用默认骨架补齐其余字段
 		const render = StoreData.get().render ? JSON.parse(JSON.stringify(StoreData.get().render)) : {};
 		OriginalAppStore.render = render;
-		// 初始化设置
 		StoreData.replaceAll(OriginalAppStore);
 
 		logger.log('store', StoreData.get());
 	}
 
-	// 同步存储版本号为当前应用版本：
-	// 上面的 defaultsDeep 只补缺不覆盖，version 会永远停留在首次写入的旧值，
-	// 导致 config.json 与「设置-更新设置-当前版本」显示历史版本号
+	// 统一补齐磁盘静态字段（不再限定版本升级），保证主进程后续直接读 StoreData 时字段完备；
+	// defaultsDeep 只补缺不覆盖，render 保持磁盘原密文态，解密与 render 补缺由 store.normalize 负责。
+	// 仅在合并结果与当前磁盘内容不一致时落盘，避免每次启动都无意义重写 config.json
+	const merged = defaultsDeep({}, StoreData.get(), OriginalAppStore);
+	if (JSON.stringify(merged) !== JSON.stringify(StoreData.get())) {
+		StoreData.replaceAll(merged);
+	}
+
+	// 同步存储版本号为当前应用版本（defaultsDeep 只补缺，否则 version 会停留在旧值）
 	StoreData.set('version', app.getVersion());
 
 	/**
@@ -99,9 +93,4 @@ function ensureWritableDir(targetPath: string, label: string, fallbackPath: stri
 		}
 		return fallbackPath;
 	}
-}
-
-/** 字符串转换成版本对象 */
-function parseVersion(version: string) {
-	return new SemVer(valid(coerce(clean(version, { loose: true }))) || '0.0.0');
 }

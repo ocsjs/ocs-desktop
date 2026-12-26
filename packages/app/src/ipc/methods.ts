@@ -19,7 +19,9 @@ import {
 	httpCacheStatsBySite,
 	clearHttpCache
 } from '../utils/http-cache';
-import { siteOfUrl } from '@ocs-desktop/common';
+import { siteOfUrl, DEFAULT_APP_STORE, createDefaultRender } from '@ocs-desktop/common';
+import cloneDeep from 'lodash/cloneDeep';
+import { normalizeStore } from '../tasks/store.normalize';
 import { readdir, stat } from 'fs/promises';
 import { updateApp, updater } from '../tasks/updater';
 import { AutomationScripts } from '../scripts';
@@ -153,8 +155,31 @@ export const methods = {
 	/** 是否 electron-vite dev 开发模式（pnpm dev），dev 下软件无法自动重启 */
 	isDevMode: () => isDevMode(),
 	/**
-	 * 重置设置并重启：渲染层已同步保存重置后的 store（render.setting + window 等），
-	 * 此处仅负责重启。通过 quitApp 程序化退出，绕过「隐藏到托盘」逻辑。
+	 * 重置软件设置（主进程原子完成）：仅重置 window/updater/scriptResources/render.setting，
+	 * 保留浏览器分身、脚本、路径等用户数据；按重置后的 dataEncryption 开关加密落盘。
+	 * 渲染层只需调用本方法并提示重启（见 resetApp），无需构造或保存 store。
+	 */
+	resetSettings: () => {
+		const current = normalizeStore(StoreData.get());
+		const render = {
+			...current.render,
+			setting: cloneDeep(createDefaultRender().setting)
+		};
+		const next: AppStore = {
+			...current,
+			window: cloneDeep(DEFAULT_APP_STORE.window),
+			updater: cloneDeep(DEFAULT_APP_STORE.updater),
+			scriptResources: cloneDeep(DEFAULT_APP_STORE.scriptResources),
+			// @ts-ignore 落盘 render 可为密文字符串，与 AppStore.render 的对象类型声明不同
+			render:
+				render.setting.dev?.dataEncryption !== false && isCryptoReady()
+					? encryptRenderString(JSON.stringify(render))
+					: render
+		};
+		StoreData.replaceAll(next);
+	},
+	/**
+	 * 重启软件：通过 quitApp 程序化退出，绕过「隐藏到托盘」逻辑。
 	 * dev 模式（pnpm dev）下跳过 relaunch 仅退出：electron-vite 会在 quit 后杀死 dev
 	 * 进程，relaunch 的新实例加载已失效的 dev server 地址会变白屏僵尸窗口；
 	 * 渲染层负责在此之前提示用户手动重跑 pnpm dev（见 web utils/restart.ts）。
@@ -246,22 +271,20 @@ export const methods = {
 	decryptExportString: (content: string, password: string) => decryptWithPassword(content, password),
 	/** 判断导出文件中的 render 是否为密码加密格式 */
 	isPasswordEncrypted: (content: string) => isPasswordEncrypted(content),
-	/** 读取整棵 store 树（bridge electronStore.get 的异步实现；写路径走 saveStore） */
-	getStore: () => StoreData.get(),
-	/** 一次性完成加密和存储，避免二次 IPC 调用 */
+	/** 读取整棵 store 树（主进程解密并补齐默认设置后返回明文完整树；写路径走 saveStore） */
+	getStore: () => normalizeStore(StoreData.get()),
+	/** 一次性完成默认补齐、加密和存储，避免二次 IPC 调用 */
 	saveStore: (plainStoreJson: string, shouldEncrypt: boolean): void => {
-		const storeData: AppStore = JSON.parse(plainStoreJson);
-		if (shouldEncrypt && isCryptoReady()) {
-			if (typeof storeData.render === 'string') {
-				// render 应为对象；字符串说明渲染端数据已损坏（如历史解密竞态残留的密文）。
-				// 绝不能再加密写回（会产生重复加密导致解密后是字符串而非对象），保留磁盘原数据。
-				Logger('remote').error('saveStore 收到字符串形态的 render，已跳过该字段写入以避免重复加密');
-				// @ts-ignore
-				storeData.render = StoreData.get().render;
-			} else {
-				// @ts-ignore
-				storeData.render = encryptRenderString(JSON.stringify(storeData.render));
-			}
+		const raw = JSON.parse(plainStoreJson);
+		const storeData = normalizeStore(raw);
+		if (typeof raw.render === 'string') {
+			// render 应为对象；字符串说明渲染端数据已损坏（如历史解密竞态残留的密文）。
+			// 绝不能再加密写回（会产生重复加密导致解密后是字符串而非对象），保留磁盘原数据。
+			Logger('remote').error('saveStore 收到字符串形态的 render，已跳过该字段写入以避免重复加密');
+			storeData.render = StoreData.get().render;
+		} else if (shouldEncrypt && isCryptoReady()) {
+			// @ts-ignore 落盘 render 可为密文字符串
+			storeData.render = encryptRenderString(JSON.stringify(storeData.render));
 		}
 		StoreData.replaceAll(storeData);
 	},

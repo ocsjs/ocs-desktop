@@ -83,8 +83,13 @@ export declare const methods: {
     /** 是否 electron-vite dev 开发模式（pnpm dev），dev 下软件无法自动重启 */
     isDevMode: () => boolean;
     /**
-     * 重置设置并重启：渲染层已同步保存重置后的 store（render.setting + window 等），
-     * 此处仅负责重启。通过 quitApp 程序化退出，绕过「隐藏到托盘」逻辑。
+     * 重置软件设置（主进程原子完成）：仅重置 window/updater/scriptResources/render.setting，
+     * 保留浏览器分身、脚本、路径等用户数据；按重置后的 dataEncryption 开关加密落盘。
+     * 渲染层只需调用本方法并提示重启（见 resetApp），无需构造或保存 store。
+     */
+    resetSettings: () => void;
+    /**
+     * 重启软件：通过 quitApp 程序化退出，绕过「隐藏到托盘」逻辑。
      * dev 模式（pnpm dev）下跳过 relaunch 仅退出：electron-vite 会在 quit 后杀死 dev
      * 进程，relaunch 的新实例加载已失效的 dev server 地址会变白屏僵尸窗口；
      * 渲染层负责在此之前提示用户手动重跑 pnpm dev（见 web utils/restart.ts）。
@@ -107,7 +112,6 @@ export declare const methods: {
     getDisplayEnv: () => Record<string, string>;
     /** HTTP 磁盘缓存统计（网络缓存加速的缓存检测） */
     httpCacheStats: () => {
-        /** 系统自动化程序清单（开发者设置-自动化程序管理展示） */
         count: number;
         bytes: number;
     };
@@ -146,9 +150,9 @@ export declare const methods: {
     decryptExportString: (content: string, password: string) => string;
     /** 判断导出文件中的 render 是否为密码加密格式 */
     isPasswordEncrypted: (content: string) => boolean;
-    /** 读取整棵 store 树（bridge electronStore.get 的异步实现；写路径走 saveStore） */
+    /** 读取整棵 store 树（主进程解密并补齐默认设置后返回明文完整树；写路径走 saveStore） */
     getStore: () => AppStore;
-    /** 一次性完成加密和存储，避免二次 IPC 调用 */
+    /** 一次性完成默认补齐、加密和存储，避免二次 IPC 调用 */
     saveStore: (plainStoreJson: string, shouldEncrypt: boolean) => void;
     /**
      * 批量预下载远程用户脚本到临时目录，供本地服务器代理给拓展拦截安装。
