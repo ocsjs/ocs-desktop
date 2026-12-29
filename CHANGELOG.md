@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.15.0](https://github.com/ocsjs/ocs-desktop/compare/v3.14.1...v3.15.0) (2026-12-26)
+
+
+### ✨ 新功能
+
+* **setting:** 新增软件自动更新开关 ([f825629](https://github.com/ocsjs/ocs-desktop/commit/f825629cf8ac22add579662603c9b023bf330674))
+
+
+### 🐛 问题修复
+
+* macOS 更新改为引导式手动安装，修复 ZIP file not provided（[#121](https://github.com/ocsjs/ocs-desktop/issues/121)） ([c945659](https://github.com/ocsjs/ocs-desktop/commit/c9456598221044f621cb2e78f234520ce5394fae))
+
+
+### ♻️ 重构
+
+* **common:** 静态配置字段改由默认值对象自动推导 ([0769d7c](https://github.com/ocsjs/ocs-desktop/commit/0769d7c7a9157121cac7cd1fbe77e910c4d7a2ef))
+* **store:** 默认配置统一收归主进程，渲染层仅引用 ([fdc1a2b](https://github.com/ocsjs/ocs-desktop/commit/fdc1a2b348edcd2e2e5ce358fc77f0829fe201b2))
+
 ## [3.14.1](https://github.com/ocsjs/ocs-desktop/compare/v3.14.0...v3.14.1) (2026-12-19)
 
 
