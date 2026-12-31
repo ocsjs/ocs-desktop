@@ -15,20 +15,34 @@ export const BUILTIN_CHROME_VERSION = '137.0.7151.55';
 /**
  * Chrome for Testing 官方平台标识。
  * 注意与 @puppeteer/browsers 的平台标识（win64/mac/mac_arm/linux）不同。
+ *
+ * linux-arm64 为 OCS 自定义标识：Google 不发布该平台 CfT。
+ * 内置浏览器为源码构建的 Chromium 137.0.7151.55（Debian 11 sysroot，已 strip），
+ * glibc 符号最高 2.25，与官方 linux64 包同一兼容底线，并保留 --load-extension。
  */
-export type CftPlatform = 'win64' | 'mac-x64' | 'mac-arm64' | 'linux64';
+export type CftPlatform = 'win64' | 'mac-x64' | 'mac-arm64' | 'linux64' | 'linux-arm64';
 
 /**
- * 四平台 zip 的 SHA256。
- * 实测自官方源（storage.googleapis.com/chrome-for-testing-public），
+ * 各平台 zip 的 SHA256。
+ * 前四项实测自官方源（storage.googleapis.com/chrome-for-testing-public），
  * npmmirror 为字节级镜像，哈希与官方一致。
+ * linux-arm64 为上述自建 zip 的哈希，替换 Release 文件时必须同步。
  */
 export const BUILTIN_CHROME_SHA256: Record<CftPlatform, string> = {
 	win64: '186efa65df60a8062ff4e7f8430c860b8ef0d298db160d973b68dfe430e9e48a',
 	'mac-x64': '1342558af92f8d8f9cb26c4504f9d49b63c0b1d6fe06485c2e01c763a67deb44',
 	'mac-arm64': '582745f2cc1f61c77323c07c156ae7a991b8033eaaf6f7ab21b7f127ff9ffd00',
-	linux64: 'ffedd41a261f26e2e60e5d1692e0955c292caffafd15865344d21b845554a3d4'
+	linux64: 'ffedd41a261f26e2e60e5d1692e0955c292caffafd15865344d21b845554a3d4',
+	'linux-arm64': 'e9549315967f05e608478bc377e7b37cdec21ef86105277e185902437009068c'
 };
+
+/**
+ * linux-arm64 内置浏览器下载地址。
+ * Google 不为该平台发布 CfT，此 zip 托管在 fork Release。
+ * 上游若改挂自己的 Release / CDN，替换此直链后需同步校验 sha256。
+ */
+export const LINUX_ARM64_CHROME_URL =
+	'https://github.com/KevinXu07/ocs-desktop/releases/download/arm64-chromium/chrome-linux-arm64.zip';
 
 /** 将 Node 进程平台/架构解析为 CfT 官方平台标识 */
 export function resolveCftPlatform(
@@ -40,6 +54,7 @@ export function resolveCftPlatform(
 	if (platform === 'darwin' && arch === 'x64') return 'mac-x64';
 	if (platform === 'darwin' && arch === 'arm64') return 'mac-arm64';
 	if (platform === 'linux' && arch === 'x64') return 'linux64';
+	if (platform === 'linux' && arch === 'arm64') return 'linux-arm64';
 	throw new Error(`内置浏览器不支持的平台: ${platform}-${arch}`);
 }
 
@@ -63,6 +78,16 @@ export function getChromeDownloadSources(
 	version: string = BUILTIN_CHROME_VERSION,
 	platform: CftPlatform = resolveCftPlatform()
 ): ChromeDownloadSource[] {
+	// linux-arm64 使用 OCS 自建的 Debian Chromium zip（官方 CfT 无此平台），仅有单一自建源
+	if (platform === 'linux-arm64') {
+		return [
+			{
+				type: 'ocs-cdn',
+				name: 'OCS ARM64 内置浏览器源',
+				url: LINUX_ARM64_CHROME_URL
+			}
+		];
+	}
 	const filename = `chrome-${platform}.zip`;
 	return [
 		{

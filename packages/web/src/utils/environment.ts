@@ -1,11 +1,18 @@
 import { getRemoteInfos } from '.';
 import { store } from '../store';
 import { bridge } from './bridge';
-import { Infos, ResourceFile, SUPPORTED_BROWSER_MAX_MAJOR } from '@ocs-desktop/common/web';
+import { Infos, ResourceFile, isBrowserMajorSupported } from '@ocs-desktop/common/web';
 import { ResourceLoader } from './resources.loader';
 import _get from 'lodash/get';
 import { ref } from 'vue';
 type Extension = ResourceFile & { installed?: boolean };
+
+let hostArchPromise: Promise<string | undefined> | undefined;
+
+/** 缓存宿主机 CPU 架构（渲染进程处于沙箱无全局 process，经 bridge.os.arch 查询） */
+function getHostArch(): Promise<string | undefined> {
+	return (hostArchPromise ??= bridge.os.arch());
+}
 
 /** 资源加载器 */
 const resourceLoader = new ResourceLoader({
@@ -59,9 +66,11 @@ export const Environment = {
 		// 排序版本，从大到小
 		browsers = browsers.sort((a, b) => (b.major_version || 0) - (a.major_version || 0));
 
-		if (browsers.some((b) => b.major_version && b.major_version <= SUPPORTED_BROWSER_MAX_MAJOR)) {
+		const arch = await getHostArch();
+		const host = { platform: bridge.platform, arch };
+		if (browsers.some((b) => b.major_version && isBrowserMajorSupported(b.major_version, host))) {
 			const valid_version_browser = browsers.find(
-				(_, i) => browsers?.[i] && (browsers?.[i].major_version || 999) <= SUPPORTED_BROWSER_MAX_MAJOR
+				(_, i) => browsers?.[i] && isBrowserMajorSupported(browsers?.[i].major_version || 999, host)
 			);
 			return valid_version_browser;
 		}
@@ -71,8 +80,14 @@ export const Environment = {
 	async isCurrentBrowserSupported() {
 		const current_browser_path = store.render.setting.launchOptions.executablePath;
 		if (!current_browser_path) return false;
-		const current_browser_version = await bridge.methods.getBrowserMajorVersion(current_browser_path);
-		if (current_browser_version && current_browser_version <= SUPPORTED_BROWSER_MAX_MAJOR) {
+		const [current_browser_version, arch] = await Promise.all([
+			bridge.methods.getBrowserMajorVersion(current_browser_path),
+			getHostArch()
+		]);
+		if (
+			current_browser_version &&
+			isBrowserMajorSupported(current_browser_version, { platform: bridge.platform, arch })
+		) {
 			return true;
 		}
 		return false;
